@@ -1,0 +1,3530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PharmaGuard — Made by Rahul</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .tab-active { background-color: #0f766e; color: #ffffff; }
+    .tab-idle { color: #475569; }
+    .tab-idle:hover { background-color: #f1f5f9; color: #0f172a; }
+    .bnav-active { color: #0f766e; }
+    .bnav-idle { color: #64748b; }
+    @media print {
+      body * { visibility: hidden !important; }
+      #print-challan-area, #print-challan-area * { visibility: visible !important; }
+      #print-challan-area {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 12mm !important;
+        background: #ffffff !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-[#f8fafc] text-slate-900 min-h-screen antialiased">
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="fixed bottom-20 lg:bottom-5 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-sm no-print"></div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 border border-slate-200">
+      <h3 id="confirm-title" class="text-base font-bold text-slate-900">Confirm</h3>
+      <p id="confirm-message" class="text-sm text-slate-600 mt-1.5 leading-relaxed"></p>
+      <div class="flex justify-end gap-2 mt-5">
+        <button id="confirm-cancel-btn" type="button" class="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50">Cancel</button>
+        <button id="confirm-ok-btn" type="button" class="px-4 py-2 text-xs font-semibold rounded-xl bg-teal-700 text-white hover:bg-teal-800">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settle Credit Note Modal -->
+  <div id="settle-modal" role="dialog" aria-modal="true" aria-labelledby="settle-modal-title" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="settle-modal-title" class="text-base font-bold text-slate-900">Settle Credit Note</h3>
+        <button id="close-settle-modal" type="button" class="p-1 text-slate-400 hover:text-slate-600 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="settle-form" class="space-y-3.5">
+        <input type="hidden" id="settle-challan-id" />
+        <input type="hidden" id="settle-claim-val" />
+        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+          <span class="text-slate-500 font-medium">Claimed Amount</span>
+          <span id="settle-claim-display" class="font-bold text-slate-900">₹0.00</span>
+        </div>
+        <div>
+          <label for="settle-cn-number" class="block text-xs font-semibold text-slate-600 mb-1">Credit Note No *</label>
+          <input id="settle-cn-number" type="text" required placeholder="CN/26-27/0142" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="settle-cn-date" class="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
+            <input id="settle-cn-date" type="date" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+          </div>
+          <div>
+            <label for="settle-cn-amount" class="block text-xs font-semibold text-slate-600 mb-1">Settled (₹) *</label>
+            <input id="settle-cn-amount" type="number" step="0.01" min="0" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+          </div>
+        </div>
+        <div id="settle-diff-box" class="hidden px-3 py-2 rounded-xl text-xs font-semibold"></div>
+        <div id="settle-short-reason-wrap" class="hidden">
+          <label for="settle-short-reason" class="block text-xs font-semibold text-slate-600 mb-1">Short Credit Reason</label>
+          <input id="settle-short-reason" type="text" placeholder="e.g. Damaged strip deducted" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:ring-2 focus:ring-teal-500 outline-none" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancel-settle-btn" class="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold rounded-xl bg-emerald-700 text-white hover:bg-emerald-800">Mark Settled</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Backup & Restore Modal -->
+  <div id="backup-modal" role="dialog" aria-modal="true" aria-labelledby="backup-modal-title" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="backup-modal-title" class="text-base font-bold text-slate-900">Backup &amp; Restore</h3>
+        <button id="close-backup-modal" type="button" class="p-1 text-slate-400 hover:text-slate-600 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+        <div class="text-xs font-semibold text-slate-800">Export Full Backup</div>
+        <p class="text-[11px] text-slate-500">Downloads all vendors, bills, stock lots, and challans as JSON.</p>
+        <button id="btn-download-backup-now" type="button" class="w-full py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i> Download Backup (.json)
+        </button>
+      </div>
+      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+        <div class="text-xs font-semibold text-slate-800">Restore from Backup</div>
+        <p class="text-[11px] text-slate-500">Imports missing vendors and bills safely without overwriting existing ones.</p>
+        <label for="backup-restore-input" class="w-full py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+          <i data-lucide="upload" class="w-3.5 h-3.5"></i> Choose Backup File (.json)
+          <input id="backup-restore-input" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <div id="backup-restore-status" class="text-[11px] text-slate-600"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Printable A4 Return Challan Modal -->
+  <div id="challan-print-modal" role="dialog" aria-modal="true" aria-labelledby="challan-print-title" class="hidden fixed inset-0 z-50 bg-slate-900/60 overflow-y-auto p-3 sm:p-5">
+    <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-slate-900 text-white no-print">
+        <div class="flex items-center gap-2">
+          <i data-lucide="printer" class="w-4 h-4 text-teal-400"></i>
+          <span id="challan-print-title" class="font-semibold text-sm">Return Challan</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-print-challan-now" type="button" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-xs font-semibold flex items-center gap-1.5">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i> Print / PDF
+          </button>
+          <button id="btn-close-challan-modal" type="button" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-semibold">Close</button>
+        </div>
+      </div>
+      <div id="print-challan-area" class="p-5 sm:p-8 bg-white text-slate-900"></div>
+    </div>
+  </div>
+
+  <!-- Blocking Startup Error Gate -->
+  <div id="fatal-screen" class="hidden min-h-screen flex items-center justify-center p-4 bg-slate-900">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-red-200 space-y-4">
+      <div class="flex items-center gap-3 text-red-700">
+        <i data-lucide="alert-octagon" class="w-7 h-7 shrink-0"></i>
+        <div>
+          <h1 class="text-base font-bold">Connection Error</h1>
+          <p class="text-xs text-slate-500">App paused to protect your stock data.</p>
+        </div>
+      </div>
+      <div id="fatal-reason" class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 leading-relaxed"></div>
+      <div class="flex justify-end">
+        <button id="btn-retry-boot" type="button" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Reload</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Login Screen -->
+  <div id="auth-screen" class="hidden min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-7 border border-slate-200">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-11 h-11 rounded-xl bg-teal-700 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="shield-check" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-slate-900 tracking-tight">PharmaGuard</h1>
+          <p class="text-xs text-slate-500">Expiry &amp; Return Manager</p>
+        </div>
+      </div>
+
+      <div id="config-warning-box" class="hidden mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+        <p class="font-semibold mb-0.5">Setup Required</p>
+        <p class="text-amber-800">Add your <code class="bg-amber-100 px-1 rounded">SUPABASE_URL</code> and <code class="bg-amber-100 px-1 rounded">SUPABASE_ANON_KEY</code> to enable cloud login.</p>
+      </div>
+
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label for="login-email" class="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
+          <input id="login-email" type="email" required placeholder="you@pharmacy.com" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+        </div>
+        <div>
+          <label for="login-password" class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+          <input id="login-password" type="password" required placeholder="••••••••" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+        </div>
+        <button id="login-submit-btn" type="submit" class="w-full py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white font-semibold text-sm transition shadow-sm">
+          Sign In
+        </button>
+      </form>
+
+      <div id="demo-launch-wrap" class="hidden mt-4 pt-4 border-t border-slate-100">
+        <button id="btn-enter-demo" type="button" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs transition flex items-center justify-center gap-2">
+          <i data-lucide="flask-conical" class="w-4 h-4"></i>
+          Open Preview Mode
+        </button>
+      </div>
+
+      <div class="mt-6 pt-4 border-t border-slate-100 text-center text-[11px] font-medium text-slate-400">
+        Made by Rahul
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200/80 sticky top-0 z-30 no-print">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 shrink-0">
+          <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center shadow-sm">
+            <i data-lucide="shield-check" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+          </div>
+          <div>
+            <div class="font-bold text-slate-900 leading-none text-sm sm:text-base tracking-tight">PharmaGuard</div>
+            <div class="flex items-center gap-1 mt-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              <span id="mode-badge" class="text-[11px] font-medium text-slate-500 leading-none">Online</span>
+            </div>
+          </div>
+        </div>
+
+        <nav class="hidden lg:flex items-center gap-1" id="desktop-nav">
+          <button type="button" data-nav="dashboard" class="nav-btn tab-active px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"><i data-lucide="layout-dashboard" class="w-4 h-4"></i>Home</button>
+          <button type="button" data-nav="stock" class="nav-btn tab-idle px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"><i data-lucide="search" class="w-4 h-4"></i>Stock</button>
+          <button type="button" data-nav="import" class="nav-btn tab-idle px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"><i data-lucide="file-up" class="w-4 h-4"></i>Import</button>
+          <button type="button" data-nav="returns" class="nav-btn tab-idle px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>Returns</button>
+          <button type="button" data-nav="challans" class="nav-btn tab-idle px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"><i data-lucide="receipt" class="w-4 h-4"></i>Challans</button>
+          <button type="button" data-nav="distributors" class="nav-btn tab-idle px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition"><i data-lucide="truck" class="w-4 h-4"></i>Vendors</button>
+        </nav>
+
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button id="btn-export-backup" type="button" title="Download JSON Backup" class="p-2 sm:px-3 sm:py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5">
+            <i data-lucide="download" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i><span class="hidden sm:inline">Backup</span>
+          </button>
+
+          <button id="btn-signout" type="button" title="Sign Out" class="p-2 sm:px-3 sm:py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-1.5">
+            <i data-lucide="log-out" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i><span class="hidden sm:inline">Sign Out</span>
+          </button>
+        </div>
+      </div>
+
+
+    </header>
+
+    <div id="demo-banner" class="hidden bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 no-print">
+      <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+        <span><strong>Preview Mode</strong> — changes are not saved.</span>
+        <button id="btn-switch-login" type="button" class="font-semibold underline">Exit</button>
+      </div>
+    </div>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 pb-24 lg:pb-8">
+
+      <!-- ==================== VIEW 1: DASHBOARD ==================== -->
+      <section id="view-dashboard" class="view-section space-y-5">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Dashboard</h2>
+          <div class="flex gap-2">
+            <button id="dash-quick-import" type="button" class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="plus" class="w-4 h-4"></i><span>Import Bill</span>
+            </button>
+            <button id="dash-quick-return" type="button" class="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Return</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="dashboard-kpis" class="grid grid-cols-2 lg:grid-cols-5 gap-3"></div>
+        <div id="dashboard-alerts" class="space-y-2"></div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-slate-900">Expiring Soon</h3>
+            <button id="dash-view-all-stock" type="button" class="text-xs font-semibold text-teal-700 hover:underline">All Stock &rarr;</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50/80 text-slate-500 uppercase text-[11px] border-b border-slate-100">
+                <tr>
+                  <th class="px-4 py-2.5 font-semibold">Medicine</th>
+                  <th class="px-4 py-2.5 font-semibold">Vendor</th>
+                  <th class="px-4 py-2.5 font-semibold">Date</th>
+                  <th class="px-4 py-2.5 font-semibold">Expiry</th>
+                  <th class="px-4 py-2.5 font-semibold text-right">Qty</th>
+                  <th class="px-4 py-2.5 font-semibold text-right">Value</th>
+                  <th class="px-4 py-2.5 font-semibold text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="dashboard-queue-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+          <div id="dash-pagination-bar" class="hidden px-4 py-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-xs text-slate-600">
+            <span id="dash-count-label"></span>
+            <button id="btn-load-more-dash" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-semibold text-slate-700">Load 50 More</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: STOCK & BATCH LOOKUP ==================== -->
+      <section id="view-stock" class="view-section hidden space-y-4">
+        <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Stock &amp; Batch Lookup</h2>
+
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="stock-search-input" type="text" placeholder="Search medicine, batch, vendor, or bill..." class="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-200 focus:ring-2 focus:ring-teal-500 outline-none" />
+          </div>
+          <div class="grid grid-cols-2 sm:flex gap-2">
+            <select id="stock-status-filter" class="rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-medium text-slate-700 bg-white">
+              <option value="all">Active Stock</option>
+              <option value="expired">Expired</option>
+              <option value="30d">0–30 Days</option>
+              <option value="60d">31–60 Days</option>
+              <option value="90d">61–90 Days</option>
+              <option value="safe">Safe (&gt;90d)</option>
+              <option value="zero">Out of Stock</option>
+            </select>
+            <select id="stock-dist-filter" class="rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-medium text-slate-700 bg-white">
+              <option value="all">All Vendors</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50/80 text-slate-500 uppercase text-[11px] border-b border-slate-100">
+                <tr>
+                  <th class="px-4 py-2.5 font-semibold">Medicine</th>
+                  <th class="px-4 py-2.5 font-semibold">Batch</th>
+                  <th class="px-4 py-2.5 font-semibold">Expiry</th>
+                  <th class="px-4 py-2.5 font-semibold">Vendor</th>
+                  <th class="px-4 py-2.5 font-semibold">Bill</th>
+                  <th class="px-4 py-2.5 font-semibold text-right">Rate / MRP</th>
+                  <th class="px-4 py-2.5 font-semibold text-center">Qty</th>
+                </tr>
+              </thead>
+              <tbody id="stock-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+          <div id="stock-pagination-bar" class="hidden px-4 py-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-xs text-slate-600">
+            <span id="stock-count-label"></span>
+            <button id="btn-load-more-stock" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-semibold text-slate-700">Load 50 More</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: IMPORT BILL ==================== -->
+      <section id="view-import" class="view-section hidden space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Import Bill</h2>
+          <div class="grid grid-cols-3 sm:inline-flex rounded-xl border border-slate-200 bg-white p-1">
+            <button id="subtab-bulk" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-700 text-white transition">Upload</button>
+            <button id="subtab-manual" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition">Manual</button>
+            <button id="subtab-history" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition">History</button>
+          </div>
+        </div>
+
+        <!-- SUB-TAB A: UPLOAD -->
+        <div id="import-panel-bulk" class="space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900">Bill Details</h3>
+              <button id="btn-download-sample-csv" type="button" class="text-xs font-medium text-teal-700 hover:underline flex items-center gap-1">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Sample CSV
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div>
+                <label for="imp-distributor" class="block text-xs font-semibold text-slate-600 mb-1">Distributor *</label>
+                <select id="imp-distributor" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:ring-2 focus:ring-teal-500 outline-none"></select>
+              </div>
+              <div>
+                <label for="imp-invoice-no" class="block text-xs font-semibold text-slate-600 mb-1">Invoice No *</label>
+                <input id="imp-invoice-no" type="text" placeholder="e.g. 1AA038796" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+              </div>
+              <div>
+                <label for="imp-purchase-date" class="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
+                <input id="imp-purchase-date" type="date" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+              </div>
+              <div class="grid grid-cols-2 sm:contents gap-3">
+                <div>
+                  <div class="flex items-center justify-between gap-1 mb-1">
+                    <label for="imp-expected-count" class="text-xs font-semibold text-slate-600">Total Items *</label>
+                    <span id="badge-ai-count" class="hidden text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">read from bill</span>
+                  </div>
+                  <input id="imp-expected-count" type="number" min="1" placeholder="e.g. 28" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+                </div>
+                <div>
+                  <div class="flex items-center justify-between gap-1 mb-1">
+                    <label for="imp-expected-total" class="text-xs font-semibold text-slate-600">Bill Total (₹) *</label>
+                    <span id="badge-ai-total" class="hidden text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">read from bill</span>
+                  </div>
+                  <input id="imp-expected-total" type="number" step="0.01" min="0" placeholder="e.g. 3768.69" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 outline-none" />
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <label class="inline-flex items-center gap-2 text-slate-600 cursor-pointer select-none">
+                <input id="imp-skip-total" type="checkbox" class="rounded border-slate-300 text-teal-700 focus:ring-teal-500" />
+                <span>Skip total check (e.g. partial page)</span>
+              </label>
+              <button id="btn-apply-saved-template" type="button" class="hidden text-xs font-semibold text-teal-700 hover:underline">Apply Saved Vendor Template</button>
+            </div>
+
+            <label for="imp-file-input" class="border-2 border-dashed border-slate-300 hover:border-teal-600 rounded-2xl p-6 flex flex-col items-center justify-center text-center cursor-pointer bg-slate-50/70 hover:bg-teal-50/40 transition">
+              <div class="w-11 h-11 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center mb-2.5">
+                <i data-lucide="camera" class="w-5 h-5"></i>
+              </div>
+              <span class="text-sm font-semibold text-slate-800">Upload Bill Photo, PDF, or Excel</span>
+              <span class="text-xs text-slate-500 mt-1">Photo • PDF • XLSX • CSV</span>
+              <span id="imp-file-status" class="mt-2 text-xs font-semibold text-teal-700"></span>
+              <input id="imp-file-input" type="file" accept=".csv,.xlsx,.xls,.pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
+            </label>
+
+            <details class="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5">
+              <summary class="text-xs font-semibold text-slate-600 cursor-pointer select-none">Or paste table text</summary>
+              <div class="mt-2.5 space-y-2">
+                <textarea id="imp-paste-area" rows="3" placeholder="Paste rows from Excel or WhatsApp..." class="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-mono outline-none focus:ring-2 focus:ring-teal-500"></textarea>
+                <div class="flex justify-end">
+                  <button id="btn-parse-paste" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Parse Text</button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div id="imp-mapping-card" class="hidden bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900">Column Mapping</h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <label id="imp-sheet-wrap" class="hidden text-xs text-slate-600 flex items-center gap-1.5">
+                  Sheet
+                  <select id="imp-sheet-select" class="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold bg-white"></select>
+                </label>
+                <label class="text-xs text-slate-600 flex items-center gap-1.5">
+                  Header Row
+                  <input id="imp-header-row-num" type="number" min="1" value="1" class="w-14 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold" />
+                </label>
+                <button id="btn-save-mapping-template" type="button" class="px-3 py-1.5 rounded-lg border border-teal-600 text-teal-700 hover:bg-teal-50 text-xs font-semibold">
+                  Save Template
+                </button>
+              </div>
+            </div>
+            <div id="imp-mapping-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+          </div>
+
+          <div id="imp-preview-card" class="hidden bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Review &amp; Save</h3>
+                <p id="imp-accounting-bar" class="text-xs text-slate-600 mt-0.5"></p>
+              </div>
+              <div class="grid grid-cols-2 sm:flex items-center gap-2">
+                <button id="btn-ai-audit" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm">
+                  <i data-lucide="sparkles" class="w-4 h-4"></i> AI Check
+                </button>
+                <button id="btn-confirm-import" type="button" disabled class="px-4 py-2 rounded-xl bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-emerald-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm">
+                  <i data-lucide="check-circle-2" class="w-4 h-4"></i> Save to Stock
+                </button>
+              </div>
+            </div>
+
+            <div id="imp-locks-strip" class="grid grid-cols-1 md:grid-cols-3 gap-2.5"></div>
+            <div id="imp-ai-banner" class="hidden rounded-xl p-3.5 text-xs border"></div>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
+                  <tr>
+                    <th class="px-2.5 py-2.5 font-semibold">#</th>
+                    <th class="px-2.5 py-2.5 font-semibold">Medicine</th>
+                    <th class="px-2.5 py-2.5 font-semibold">Batch</th>
+                    <th class="px-2.5 py-2.5 font-semibold">Expiry</th>
+                    <th class="px-2.5 py-2.5 font-semibold">Qty + Free</th>
+                    <th class="px-2.5 py-2.5 font-semibold">Rate (₹)</th>
+                    <th class="px-2.5 py-2.5 font-semibold">MRP (₹)</th>
+                    <th class="px-2.5 py-2.5 font-semibold">Disc / GST%</th>
+                    <th class="px-2.5 py-2.5 font-semibold">Status</th>
+                    <th class="px-2.5 py-2.5 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="imp-preview-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+
+            <div id="imp-quarantine-box" class="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                  <i data-lucide="shield-alert" class="w-4 h-4 text-amber-700"></i>
+                  <span id="imp-quarantine-title">Excluded Rows (0)</span>
+                </div>
+                <button id="btn-toggle-quarantine" type="button" class="text-xs font-semibold text-amber-900 underline">Show / Hide</button>
+              </div>
+              <div id="imp-quarantine-list" class="hidden mt-3 space-y-1.5 max-h-56 overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-TAB B: MANUAL ENTRY -->
+        <div id="import-panel-manual" class="hidden bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="man-distributor" class="block text-xs font-semibold text-slate-600 mb-1">Distributor *</label>
+              <select id="man-distributor" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white"></select>
+            </div>
+            <div>
+              <label for="man-invoice-no" class="block text-xs font-semibold text-slate-600 mb-1">Invoice No *</label>
+              <input id="man-invoice-no" type="text" placeholder="INV-2026-091" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+            </div>
+            <div>
+              <label for="man-purchase-date" class="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
+              <input id="man-purchase-date" type="date" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
+                <tr>
+                  <th class="px-2.5 py-2">Medicine *</th>
+                  <th class="px-2.5 py-2">Batch *</th>
+                  <th class="px-2.5 py-2">Expiry *</th>
+                  <th class="px-2.5 py-2">Qty *</th>
+                  <th class="px-2.5 py-2">Rate (₹) *</th>
+                  <th class="px-2.5 py-2">MRP (₹)</th>
+                  <th class="px-2.5 py-2">GST% *</th>
+                  <th class="px-2.5 py-2">Rack</th>
+                  <th class="px-2.5 py-2"></th>
+                </tr>
+              </thead>
+              <tbody id="manual-rows-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <button id="btn-add-manual-row" type="button" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
+              <i data-lucide="plus" class="w-4 h-4"></i> Add Row
+            </button>
+            <button id="btn-save-manual-invoice" type="button" class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white text-xs font-semibold">
+              Save Bill
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB-TAB C: HISTORY -->
+        <div id="import-panel-history" class="hidden bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100">
+            <h3 class="text-sm font-bold text-slate-900">Recent Bills</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50/80 text-slate-500 uppercase text-[11px] border-b border-slate-100">
+                <tr>
+                  <th class="px-4 py-2.5">Invoice No</th>
+                  <th class="px-4 py-2.5">Vendor</th>
+                  <th class="px-4 py-2.5">Date</th>
+                  <th class="px-4 py-2.5">Source</th>
+                  <th class="px-4 py-2.5 text-right">Items</th>
+                  <th class="px-4 py-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="invoice-history-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: RETURN BUILDER ==================== -->
+      <section id="view-returns" class="view-section hidden space-y-4">
+        <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Return Builder</h2>
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label for="ret-distributor" class="block text-xs font-semibold text-slate-600 mb-1">Distributor *</label>
+            <select id="ret-distributor" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label for="ret-type" class="block text-xs font-semibold text-slate-600 mb-1">Return Type</label>
+            <select id="ret-type" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white">
+              <option value="credit_note">Credit Note Challan</option>
+              <option value="fresh_supply">Fresh Supply Return</option>
+              <option value="destroyed">Destroyed / Write-Off</option>
+            </select>
+          </div>
+          <div>
+            <label for="ret-date" class="block text-xs font-semibold text-slate-600 mb-1">Date *</label>
+            <input id="ret-date" type="date" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label for="ret-horizon" class="block text-xs font-semibold text-slate-600 mb-1">Filter</label>
+            <select id="ret-horizon" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white">
+              <option value="window">Vendor Window</option>
+              <option value="90">Next 90 Days</option>
+              <option value="180">Next 180 Days</option>
+              <option value="all">All Stock</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+            <span id="ret-summary-text" class="text-xs font-semibold text-slate-700">Select items to return</span>
+            <button id="btn-generate-challan" type="button" disabled class="px-3.5 py-2 rounded-xl bg-teal-700 disabled:bg-slate-300 disabled:cursor-not-allowed hover:bg-teal-800 text-white text-xs font-semibold flex items-center gap-1.5">
+              <i data-lucide="file-check-2" class="w-4 h-4"></i> Generate Challan
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50/80 text-slate-500 uppercase text-[11px] border-b border-slate-100">
+                <tr>
+                  <th class="px-3 py-2.5 w-8"><input id="ret-select-all" type="checkbox" class="rounded" /></th>
+                  <th class="px-3 py-2.5">Medicine</th>
+                  <th class="px-3 py-2.5">Bill</th>
+                  <th class="px-3 py-2.5">Expiry</th>
+                  <th class="px-3 py-2.5 text-right">Avail</th>
+                  <th class="px-3 py-2.5">Return Qty</th>
+                  <th class="px-3 py-2.5">Reason</th>
+                  <th class="px-3 py-2.5 text-right">Claim</th>
+                </tr>
+              </thead>
+              <tbody id="ret-lots-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+          <div class="p-3.5 border-t border-slate-100 bg-slate-50/50 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <input id="ret-notes" type="text" placeholder="Remarks (optional)" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs" />
+            <input id="ret-disposal-notes" type="text" placeholder="Disposal note (if write-off)" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs" />
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 5: CHALLANS & CREDIT NOTES ==================== -->
+      <section id="view-challans" class="view-section hidden space-y-4">
+        <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Challans &amp; Credit Notes</h2>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50/80 text-slate-500 uppercase text-[11px] border-b border-slate-100">
+                <tr>
+                  <th class="px-4 py-2.5">Challan</th>
+                  <th class="px-4 py-2.5">Vendor</th>
+                  <th class="px-4 py-2.5">Date</th>
+                  <th class="px-4 py-2.5">Items</th>
+                  <th class="px-4 py-2.5 text-right">Value</th>
+                  <th class="px-4 py-2.5">Status</th>
+                  <th class="px-4 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="challans-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 6: DISTRIBUTORS ==================== -->
+      <section id="view-distributors" class="view-section hidden space-y-4">
+        <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Distributors</h2>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <form id="dist-form" class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-3 h-fit">
+            <input type="hidden" id="dist-edit-id" value="" />
+            <div class="flex items-center justify-between">
+              <h3 id="dist-form-title" class="text-sm font-bold text-slate-900">Add Distributor</h3>
+              <button id="btn-cancel-dist-edit" type="button" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-700">Cancel</button>
+            </div>
+            <div>
+              <label for="dist-name" class="block text-xs font-semibold text-slate-600 mb-1">Name *</label>
+              <input id="dist-name" type="text" required placeholder="e.g. Rubika Commercial" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="dist-phone" class="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                <input id="dist-phone" type="text" placeholder="98640XXXXX" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+              </div>
+              <div>
+                <label for="dist-window" class="block text-xs font-semibold text-slate-600 mb-1">Window (Days)</label>
+                <input id="dist-window" type="number" min="0" max="365" value="90" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label for="dist-gstin" class="block text-xs font-semibold text-slate-600 mb-1">GSTIN</label>
+              <input id="dist-gstin" type="text" placeholder="18ABCDE1234F1Z5" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm uppercase" />
+            </div>
+            <div>
+              <label for="dist-notes" class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+              <input id="dist-notes" type="text" placeholder="Optional" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+            </div>
+            <button id="dist-submit-btn" type="submit" class="w-full py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold">Save Distributor</button>
+          </form>
+
+          <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50/80 text-slate-500 uppercase text-[11px] border-b border-slate-100">
+                  <tr>
+                    <th class="px-4 py-2.5">Name</th>
+                    <th class="px-4 py-2.5">Contact</th>
+                    <th class="px-4 py-2.5">Window</th>
+                    <th class="px-4 py-2.5">Template</th>
+                    <th class="px-4 py-2.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="dist-table-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Subtle Footer -->
+      <footer class="mt-10 pt-4 border-t border-slate-200/70 text-center text-[11px] font-medium text-slate-400 no-print">
+        PharmaGuard &bull; Made by Rahul
+      </footer>
+
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav id="bottom-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 grid grid-cols-6 px-1 pt-1.5 no-print" style="padding-bottom: max(0.375rem, env(safe-area-inset-bottom));">
+      <button type="button" data-nav="dashboard" class="bnav-btn bnav-active flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-semibold">
+        <i data-lucide="layout-dashboard" class="w-4 h-4"></i><span>Home</span>
+      </button>
+      <button type="button" data-nav="stock" class="bnav-btn bnav-idle flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-semibold">
+        <i data-lucide="search" class="w-4 h-4"></i><span>Stock</span>
+      </button>
+      <button type="button" data-nav="import" class="bnav-btn bnav-idle flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-semibold">
+        <i data-lucide="file-up" class="w-4 h-4"></i><span>Import</span>
+      </button>
+      <button type="button" data-nav="returns" class="bnav-btn bnav-idle flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-semibold">
+        <i data-lucide="rotate-ccw" class="w-4 h-4"></i><span>Returns</span>
+      </button>
+      <button type="button" data-nav="challans" class="bnav-btn bnav-idle flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-semibold">
+        <i data-lucide="receipt" class="w-4 h-4"></i><span>Challans</span>
+      </button>
+      <button type="button" data-nav="distributors" class="bnav-btn bnav-idle flex flex-col items-center justify-center py-1 gap-0.5 text-[10px] font-semibold">
+        <i data-lucide="truck" class="w-4 h-4"></i><span>Vendors</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+    // =========================================================================
+    // CONFIGURATION — PASTE YOUR SUPABASE CREDENTIALS HERE FOR LIVE DEPLOYMENT
+    // =========================================================================
+    const SUPABASE_URL = "YOUR_SUPABASE_URL";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+    const SHOP_NAME = "My Pharmacy";
+
+    // =========================================================================
+    // APPLICATION STATE
+    // =========================================================================
+    const isSupabaseConfigured =
+      Boolean(SUPABASE_URL && SUPABASE_ANON_KEY) &&
+      !SUPABASE_URL.includes("YOUR_SUPABASE_URL") &&
+      !SUPABASE_ANON_KEY.includes("YOUR_SUPABASE_ANON_KEY");
+
+    let sb = null;
+    if (isSupabaseConfigured && window.supabase) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+
+    const state = {
+      demoMode: false,
+      user: null,
+      activeView: "dashboard",
+      inFlightImport: false,
+      inFlightManual: false,
+      inFlightChallan: false,
+      inFlightSettle: false,
+      inFlightDist: false,
+      inFlightLots: new Set(),
+      distributors: [],
+      invoices: [],
+      lots: [],
+      challans: [],
+      distById: new Map(),
+      invoiceById: new Map(),
+      lotById: new Map(),
+      dashLimit: 50,
+      stockLimit: 50,
+      imp: {
+        workbook: null,
+        sheetNames: [],
+        activeSheet: "",
+        rawGrid: [],
+        headerRowIdx: 0,
+        headers: [],
+        mapping: {},
+        parsedRows: [],
+        quarantineRows: [],
+        fileSha256: null,
+        sourceFilename: "",
+        importMethod: "csv_excel",
+        aiVerified: false,
+        aiAuditResult: null,
+        aiFilledCount: false,
+        aiFilledTotal: false,
+      },
+      manualRows: [],
+      retSelections: {},
+    };
+
+    // =========================================================================
+    // UTILITIES: LOCAL IST-SAFE DATES, GST PARSER, EFFECTIVE COST, IMAGE RESIZE
+    // =========================================================================
+    const MONTHS = {
+      jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
+      apr: 4, april: 4, may: 5, jun: 6, june: 6,
+      jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9,
+      oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+    };
+    const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+    // Local browser date (accurate between 00:00 and 05:30 IST — never UTC!)
+    function todayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function sanitizeCsvCell(val) {
+      const str = String(val ?? "");
+      const safe = /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
+      return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+    }
+
+    function roundPaise(n) {
+      const v = Number(n || 0);
+      if (!Number.isFinite(v)) return 0;
+      return Math.round((v + (v >= 0 ? 1e-9 : -1e-9)) * 100) / 100;
+    }
+
+    function fmtINR(n) {
+      const num = Number(n || 0);
+      return "₹" + num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function fmtExpiryMMYYYY(isoDate) {
+      if (!isoDate || typeof isoDate !== "string" || !ISO_DATE_RE.test(isoDate)) return "Invalid Date";
+      const [y, m] = isoDate.split("-");
+      const names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+      const mi = parseInt(m, 10) - 1;
+      if (mi < 0 || mi > 11) return "Invalid Date";
+      return names[mi] + " " + y;
+    }
+
+    function daysUntil(isoDate) {
+      if (!isoDate || typeof isoDate !== "string" || !ISO_DATE_RE.test(isoDate)) return NaN;
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      const target = new Date(isoDate + "T00:00:00");
+      if (Number.isNaN(target.getTime())) return NaN;
+      return Math.ceil((target - now) / (1000 * 60 * 60 * 24));
+    }
+
+    function expiryBadge(isoDate) {
+      const d = daysUntil(isoDate);
+      const label = fmtExpiryMMYYYY(isoDate);
+      if (Number.isNaN(d) || label === "Invalid Date") {
+        return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-800">Invalid Date</span>`;
+      }
+      if (d < 0) return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-800">Expired (${escapeHtml(label)})</span>`;
+      if (d <= 30) return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800">${d}d (${escapeHtml(label)})</span>`;
+      if (d <= 60) return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">${d}d (${escapeHtml(label)})</span>`;
+      if (d <= 90) return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-yellow-100 text-yellow-800">${d}d (${escapeHtml(label)})</span>`;
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">${escapeHtml(label)}</span>`;
+    }
+
+    function lastDayOfMonthISO(year, month) {
+      if (year < 2015 || year > 2045 || month < 1 || month > 12) return null;
+      const lastDay = new Date(year, month, 0).getDate();
+      return `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+    }
+
+    // Strict GST parser: handles "2.5+2.5" -> 5, "6+6" -> 12, "0"/"0%"/"Exempt"/"Nil" -> 0, blank -> null (never defaults to 5!)
+    function parseGstRate(raw) {
+      if (raw === null || raw === undefined) return null;
+      const s = String(raw).trim().toLowerCase();
+      if (!s) return null;
+      if (["nil", "exempt", "exempted", "free", "0", "0%", "0.0", "0.00"].includes(s)) return 0;
+
+      const stripped = s.replace(/\b(cgst|sgst|igst|gst)\b/g, "").replace(/[:@]/g, "").trim();
+
+      // Split CGST+SGST notation e.g. "2.5+2.5", "CGST 2.5% + SGST 2.5%", "6% + 6%"
+      if (stripped.includes("+")) {
+        const parts = stripped.split("+").map(p => p.replace(/%/g, "").trim());
+        if (parts.length === 2 && parts.every(p => /^\d+(\.\d+)?$/.test(p))) {
+          const sum = roundPaise(parseFloat(parts[0]) + parseFloat(parts[1]));
+          return sum >= 0 && sum <= 28 ? sum : null;
+        }
+        return null;
+      }
+
+      const cleaned = stripped.replace(/%/g, "").trim();
+      if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
+      const val = parseFloat(cleaned);
+      return Number.isFinite(val) && val >= 0 && val <= 28 ? val : null;
+    }
+
+    // Multi-format Indian Pharma Expiry Parser with Ambiguous Excel Coercion Detection
+    function parsePharmaExpiryDetailed(raw) {
+      if (raw === null || raw === undefined) return { iso: null, ambiguous: false };
+      const s = String(raw).trim();
+      if (!s) return { iso: null, ambiguous: false };
+
+      const curYear = new Date().getFullYear();
+
+      // Excel numeric serial date (e.g. 46500 -> 2027-04-23)
+      if (/^\d{5}$/.test(s)) {
+        const serial = parseInt(s, 10);
+        if (serial >= 42000 && serial <= 60000) {
+          const dt = new Date(Date.UTC(1899, 11, 30) + serial * 86400000);
+          const yr = dt.getUTCFullYear();
+          const mo = dt.getUTCMonth() + 1;
+          const day = dt.getUTCDate();
+          const ambiguous = yr === curYear && day >= 24 && day <= 31;
+          return { iso: lastDayOfMonthISO(yr, mo), ambiguous };
+        }
+      }
+
+      // Detect Excel-coerced "03/27" -> "27-Mar-2026" or "15 March 2027"
+      let m = s.match(/^(\d{1,2})[-\s/.]([a-zA-Z]{3,9})[-\s/.](\d{2}|\d{4})$/);
+      if (m) {
+        const day = parseInt(m[1], 10);
+        const mo = MONTHS[m[2].toLowerCase()];
+        let yr = parseInt(m[3], 10);
+        if (yr < 100) yr += 2000;
+        if (mo) {
+          const maxDay = new Date(yr, mo, 0).getDate();
+          if (day < 1 || day > maxDay) return { iso: null, ambiguous: false };
+          const ambiguous = yr === curYear && day >= 24 && day <= 31;
+          return { iso: lastDayOfMonthISO(yr, mo), ambiguous };
+        }
+      }
+
+      // YYYY-MM-DD or YYYY/MM/DD
+      m = s.match(/^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?$/);
+      if (m) {
+        const yr = parseInt(m[1], 10);
+        const mo = parseInt(m[2], 10);
+        if (mo < 1 || mo > 12) return { iso: null, ambiguous: false };
+        const day = m[3] ? parseInt(m[3], 10) : null;
+        const maxDay = new Date(yr, mo, 0).getDate();
+        if (day !== null && (day < 1 || day > maxDay)) return { iso: null, ambiguous: false };
+        const ambiguous = day !== null && yr === curYear && day >= 24 && day <= 31 && day !== maxDay;
+        return { iso: lastDayOfMonthISO(yr, mo), ambiguous };
+      }
+
+      // MM/YY or MM/YYYY or MM-YY or MM.YY
+      m = s.match(/^(\d{1,2})[-/.](\d{2}|\d{4})$/);
+      if (m) {
+        const mo = parseInt(m[1], 10);
+        let yr = parseInt(m[2], 10);
+        if (yr < 100) yr += 2000;
+        return { iso: lastDayOfMonthISO(yr, mo), ambiguous: false };
+      }
+
+      // DD/MM/YYYY or MM/DD/YYYY with real calendar-day validation
+      m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/);
+      if (m) {
+        const a = parseInt(m[1], 10);
+        const b = parseInt(m[2], 10);
+        let yr = parseInt(m[3], 10);
+        if (yr < 100) yr += 2000;
+        if (b > 12 && a <= 12 && yr === curYear) {
+          return { iso: null, ambiguous: true };
+        }
+        const day = b <= 12 ? a : b;
+        const mo = b <= 12 ? b : a;
+        if (mo < 1 || mo > 12) return { iso: null, ambiguous: false };
+        const maxDay = new Date(yr, mo, 0).getDate();
+        if (day < 1 || day > maxDay) return { iso: null, ambiguous: false };
+        const ambiguous = yr === curYear && day >= 24 && day <= 31 && day !== maxDay;
+        return { iso: lastDayOfMonthISO(yr, mo), ambiguous };
+      }
+
+      // Mar-27, March 2027, Mar/27
+      m = s.match(/^([a-zA-Z]{3,9})[-\s/.']*(\d{2}|\d{4})$/);
+      if (m) {
+        const mo = MONTHS[m[1].toLowerCase()];
+        if (mo) {
+          let yr = parseInt(m[2], 10);
+          if (yr < 100) yr += 2000;
+          return { iso: lastDayOfMonthISO(yr, mo), ambiguous: false };
+        }
+      }
+
+      // 27-Mar or 2027-March
+      m = s.match(/^(\d{2}|\d{4})[-\s/.']*([a-zA-Z]{3,9})$/);
+      if (m) {
+        const mo = MONTHS[m[2].toLowerCase()];
+        if (mo) {
+          const num = parseInt(m[1], 10);
+          if (num >= 2000) return { iso: lastDayOfMonthISO(num, mo), ambiguous: false };
+          return { iso: lastDayOfMonthISO(2000 + num, mo), ambiguous: true };
+        }
+      }
+
+      return { iso: null, ambiguous: false };
+    }
+
+    function parseStrictWholeNumber(raw) {
+      const s = String(raw ?? "").replace(/,/g, "").trim();
+      if (!s) return { val: 0, negative: false, fractional: false, invalid: false };
+      const m = s.match(/^(-?\d+(?:\.\d+)?)(?:\s*[a-zA-Z.]*)?$/);
+      if (!m) return { val: 0, negative: false, fractional: false, invalid: true };
+      const num = parseFloat(m[1]);
+      if (!Number.isFinite(num)) return { val: 0, negative: false, fractional: false, invalid: true };
+      if (num < 0) return { val: num, negative: true, fractional: false, invalid: false };
+      if (!Number.isInteger(num)) return { val: num, negative: false, fractional: true, invalid: false };
+      return { val: num, negative: false, fractional: false, invalid: false };
+    }
+
+    function parseQtyScheme(qtyRaw, freeRaw) {
+      const s = String(qtyRaw ?? "").replace(/,/g, "").trim();
+      const freeParsed = parseStrictWholeNumber(freeRaw);
+      const plusMatch = s.match(/^(-?\d+(?:\.\d+)?)\s*\+\s*(-?\d+(?:\.\d+)?)$/);
+      if (plusMatch) {
+        const p = parseStrictWholeNumber(plusMatch[1]);
+        const inlineFree = parseStrictWholeNumber(plusMatch[2]);
+        const conflictFree = freeParsed.val > 0 && inlineFree.val > 0 && freeParsed.val !== inlineFree.val;
+        const chosenFree = freeParsed.val > 0 ? freeParsed : inlineFree;
+        return {
+          paid: p.val, free: chosenFree.val,
+          paidNegative: p.negative, paidFractional: p.fractional, paidInvalid: p.invalid,
+          freeNegative: chosenFree.negative, freeFractional: chosenFree.fractional, freeInvalid: chosenFree.invalid,
+          conflictFree,
+        };
+      }
+      const p = parseStrictWholeNumber(s);
+      return {
+        paid: p.val, free: freeParsed.val,
+        paidNegative: p.negative, paidFractional: p.fractional, paidInvalid: p.invalid,
+        freeNegative: freeParsed.negative, freeFractional: freeParsed.fractional, freeInvalid: freeParsed.invalid,
+        conflictFree: false,
+      };
+    }
+
+    // Strict discount parser: handles "5", "5%", "10+5" (compound = 14.5%), blank -> 0, invalid/>100 -> null
+    function parseDiscountPct(raw) {
+      if (raw === null || raw === undefined) return 0;
+      const s = String(raw).trim();
+      if (!s) return 0;
+      if (s.includes("+")) {
+        const parts = s.split("+").map(p => parseFloat(p.replace(/%/g, "").trim()));
+        if (parts.length >= 2 && parts.every(n => Number.isFinite(n) && n >= 0 && n <= 100)) {
+          const factor = parts.reduce((acc, p) => acc * (1 - p / 100), 1);
+          const compound = Number(((1 - factor) * 100).toFixed(2));
+          return compound >= 0 && compound <= 100 ? compound : null;
+        }
+        return null;
+      }
+      const cleaned = s.replace(/%/g, "").trim();
+      if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
+      const val = parseFloat(cleaned);
+      return Number.isFinite(val) && val >= 0 && val <= 100 ? val : null;
+    }
+
+    // RFC-4180 delimited line parser (handles quoted commas like "Azithral, 500mg")
+    function parseDelimitedLine(line, sep) {
+      const out = [];
+      let cur = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQuotes) {
+          if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+          else if (ch === '"') { inQuotes = false; }
+          else { cur += ch; }
+        } else {
+          if (ch === '"') { inQuotes = true; }
+          else if (ch === sep) { out.push(cur.trim()); cur = ""; }
+          else { cur += ch; }
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    // Effective unit rate adjusted for free-quantity dilution: (paid * rate) / (paid + free)
+    function effectiveUnitRate(paidQty, freeQty, purchaseRate) {
+      const paid = Number(paidQty) || 0;
+      const free = Number(freeQty) || 0;
+      const rate = Number(purchaseRate) || 0;
+      const total = paid + free;
+      if (total <= 0) return rate;
+      return (paid / total) * rate;
+    }
+
+    // Invoice line value (paid strips only, paise-accurate rounding)
+    function calcInvoiceLineValue(paidQty, rate, discPct, gstRate) {
+      const gross = (Number(paidQty) || 0) * (Number(rate) || 0);
+      const taxable = gross * (1 - (Number(discPct) || 0) / 100);
+      return roundPaise(taxable * (1 + (Number(gstRate) || 0) / 100));
+    }
+
+    // Stock / Return value (effective unit cost, paise-accurate rounding)
+    function calcEffectiveStockValue(qtyUnits, paidQty, freeQty, purchaseRate, discPct, gstRate) {
+      const eff = effectiveUnitRate(paidQty, freeQty, purchaseRate);
+      const taxable = (Number(qtyUnits) || 0) * eff * (1 - (Number(discPct) || 0) / 100);
+      return roundPaise(taxable * (1 + (Number(gstRate) || 0) / 100));
+    }
+
+    async function computeSHA256(arrayBuffer) {
+      const hashBuf = await crypto.subtle.digest("SHA-256", arrayBuffer);
+      return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    // Fast FileReader base64 + Client-side Canvas resizer for phone bill photos
+    function fileToBase64Resized(file) {
+      return new Promise((resolve, reject) => {
+        const isImg = /^image\//i.test(file.type);
+        if (!isImg) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const res = String(reader.result || "");
+            resolve({ base64: res.split(",")[1] || "", mimeType: file.type || "application/pdf" });
+          };
+          reader.onerror = () => reject(new Error("Failed to read file"));
+          reader.readAsDataURL(file);
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1800;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const scale = maxDim / Math.max(w, h);
+              w = Math.round(w * scale);
+              h = Math.round(h * scale);
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+            resolve({ base64: dataUrl.split(",")[1] || "", mimeType: "image/jpeg" });
+          };
+          img.onerror = () => reject(new Error("Invalid image file"));
+          img.src = String(reader.result || "");
+        };
+        reader.onerror = () => reject(new Error("Failed to read image"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Direct fetch to Supabase Edge Function so real JSON error body is NEVER hidden
+    async function callVerifyEdgeFunction(bodyObj) {
+      const { data: sessionData } = await sb.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error("Session expired. Please sign in again.");
+
+      const res = await fetch(`${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/verify-invoice`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": SUPABASE_ANON_KEY,
+          "Authorization": `Bearer ${token}`,
+        },
+        body: JSON.stringify(bodyObj),
+      });
+
+      const text = await res.text();
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch { /* plain text error */ }
+      if (!res.ok || !parsed?.ok) {
+        const msg = parsed?.error || parsed?.message || text.slice(0, 250) || `HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      return parsed;
+    }
+
+    function showToast(msg, type = "info") {
+      const container = document.getElementById("toast-container");
+      const colors = {
+        success: "bg-emerald-800 text-white",
+        error: "bg-red-700 text-white",
+        warning: "bg-amber-600 text-white",
+        info: "bg-slate-800 text-white",
+      };
+      const el = document.createElement("div");
+      el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-xs font-medium`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 4800);
+    }
+
+    function askConfirm(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById("confirm-modal");
+        document.getElementById("confirm-title").textContent = title;
+        document.getElementById("confirm-message").textContent = message;
+        modal.classList.remove("hidden");
+        const cleanup = (val) => {
+          modal.classList.add("hidden");
+          document.getElementById("confirm-ok-btn").onclick = null;
+          document.getElementById("confirm-cancel-btn").onclick = null;
+          resolve(val);
+        };
+        document.getElementById("confirm-ok-btn").onclick = () => cleanup(true);
+        document.getElementById("confirm-cancel-btn").onclick = () => cleanup(false);
+      });
+    }
+
+    // =========================================================================
+    // DEMO DATA SEED (Only when user explicitly clicks Preview Sandbox)
+    // =========================================================================
+    function loadDemoData() {
+      const now = new Date();
+      const addDaysMonthEnd = (d) => {
+        const dt = new Date(now);
+        dt.setDate(dt.getDate() + d);
+        return lastDayOfMonthISO(dt.getFullYear(), dt.getMonth() + 1);
+      };
+      const pastDate = (d) => {
+        const dt = new Date(now);
+        dt.setDate(dt.getDate() - d);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      };
+
+      state.distributors = [
+        { id: "d1", name: "Brahmaputra Pharma Agencies", phone: "9864011223", gstin: "18AABCB1234F1Z5", return_window_days: 90, csv_mapping_json: null, notes: "Accepts returns up to 90 days before expiry" },
+        { id: "d2", name: "Assam Medico Distributors", phone: "9435099881", gstin: "18AAECA5678M1Z2", return_window_days: 60, csv_mapping_json: null, notes: "Strict 60-day return window" },
+      ];
+      state.invoices = [
+        { id: "inv1", distributor_id: "d1", invoice_number: "BPA/26-27/1042", purchase_date: pastDate(180), expected_item_count: 2, expected_grand_total: 4250, file_sha256: null, import_method: "csv_excel", ai_verified: true },
+        { id: "inv2", distributor_id: "d2", invoice_number: "AMD/26-27/0889", purchase_date: pastDate(120), expected_item_count: 2, expected_grand_total: 2980, file_sha256: null, import_method: "manual", ai_verified: false },
+      ];
+      state.lots = [
+        { id: "l1", invoice_id: "inv1", medicine_name: "Augmentin 625 Duo Tab", batch_no: "AUG2411", expiry_date: addDaysMonthEnd(-20), paid_qty: 10, free_qty: 1, qty_remaining: 4, mrp: 223, purchase_rate: 172.5, discount_pct: 2, gst_rate: 5, rack_no: "A-04" },
+        { id: "l2", invoice_id: "inv1", medicine_name: "Pan-D Capsule (15s)", batch_no: "PD8892", expiry_date: addDaysMonthEnd(22), paid_qty: 20, free_qty: 2, qty_remaining: 9, mrp: 214, purchase_rate: 158, discount_pct: 3, gst_rate: 5, rack_no: "B-02" },
+        { id: "l3", invoice_id: "inv2", medicine_name: "Life-Saving Insulin Vial", batch_no: "INS009", expiry_date: addDaysMonthEnd(48), paid_qty: 5, free_qty: 0, qty_remaining: 2, mrp: 420, purchase_rate: 310, discount_pct: 0, gst_rate: 0, rack_no: "FRIDGE" },
+        { id: "l4", invoice_id: "inv2", medicine_name: "Dolo 650 Tablet (15s)", batch_no: "DL6504", expiry_date: addDaysMonthEnd(80), paid_qty: 50, free_qty: 5, qty_remaining: 18, mrp: 34, purchase_rate: 24.5, discount_pct: 0, gst_rate: 5, rack_no: "A-01" },
+      ];
+      state.challans = [
+        {
+          id: "ch1", challan_number: "EXP-2026-0001", distributor_id: "d1", return_date: pastDate(65),
+          return_type: "credit_note", status: "sent", credit_note_number: null, credit_note_date: null,
+          credit_note_amount: null, notes: "Handed to delivery van #2", disposal_notes: null,
+          items: [{ id: "ci1", stock_lot_id: "l1", qty_returned: 3, reason: "expired", unit_rate: 156.8182, discount_pct: 2, gst_rate: 5, line_value: 484.10 }],
+        },
+      ];
+    }
+
+    // =========================================================================
+    // PAGINATED SUPABASE DATA LOADER (Fixes 1000-row silent truncation!)
+    // =========================================================================
+    function rebuildIndexes() {
+      state.distById = new Map(state.distributors.map(d => [d.id, d]));
+      state.invoiceById = new Map(state.invoices.map(i => [i.id, i]));
+      state.lotById = new Map(state.lots.map(l => [l.id, l]));
+    }
+
+    function clearSensitiveState() {
+      state.user = null;
+      state.distributors = [];
+      state.invoices = [];
+      state.lots = [];
+      state.challans = [];
+      state.distById = new Map();
+      state.invoiceById = new Map();
+      state.lotById = new Map();
+      state.retSelections = {};
+      state.manualRows = [];
+      state.dashLimit = 50;
+      state.stockLimit = 50;
+      resetImporter();
+      ["dashboard-kpis", "dashboard-alerts", "dashboard-queue-body", "stock-table-body",
+       "invoice-history-tbody", "ret-lots-tbody", "challans-tbody", "dist-table-body"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = "";
+      });
+    }
+
+    async function fetchAllPages(table, orderCol, ascending = true) {
+      const pageSize = 1000;
+      let from = 0;
+      let all = [];
+      let hasMore = true;
+      while (hasMore) {
+        let q = sb.from(table).select("*").range(from, from + pageSize - 1);
+        if (orderCol) q = q.order(orderCol, { ascending });
+        if (orderCol !== "id") q = q.order("id", { ascending: true });
+        const { data, error } = await q;
+        if (error) throw error;
+        const rows = data || [];
+        all = all.concat(rows);
+        hasMore = rows.length === pageSize;
+        from += pageSize;
+      }
+      return all;
+    }
+
+    async function reloadDistributors() {
+      if (state.demoMode) { rebuildIndexes(); populateDistributorDropdowns(); renderDistributorsTable(); return; }
+      try {
+        state.distributors = await fetchAllPages("distributors", "name", true);
+        rebuildIndexes();
+        populateDistributorDropdowns();
+        renderActiveView();
+      } catch (err) {
+        showToast("Failed to refresh vendors: " + (err.message || err), "error");
+      }
+    }
+
+    async function reloadInvoicesAndLots() {
+      if (state.demoMode) { rebuildIndexes(); renderActiveView(); return; }
+      try {
+        const [invs, lots] = await Promise.all([
+          fetchAllPages("purchase_invoices", "purchase_date", false),
+          fetchAllPages("stock_lots", "expiry_date", true),
+        ]);
+        state.invoices = invs;
+        state.lots = lots;
+        rebuildIndexes();
+        renderActiveView();
+      } catch (err) {
+        showToast("Failed to refresh stock: " + (err.message || err), "error");
+      }
+    }
+
+    async function reloadChallansOnly() {
+      if (state.demoMode) { renderActiveView(); return; }
+      try {
+        const [challans, chItems] = await Promise.all([
+          fetchAllPages("return_challans", "return_date", false),
+          fetchAllPages("return_challan_items", "id", true),
+        ]);
+        const itemsByChallan = {};
+        chItems.forEach(it => {
+          if (!itemsByChallan[it.challan_id]) itemsByChallan[it.challan_id] = [];
+          itemsByChallan[it.challan_id].push(it);
+        });
+        state.challans = challans.map(c => ({ ...c, items: itemsByChallan[c.id] || [] }));
+        renderActiveView();
+      } catch (err) {
+        showToast("Failed to refresh challans: " + (err.message || err), "error");
+      }
+    }
+
+    async function loadAllData() {
+      if (state.demoMode) {
+        if (state.distributors.length === 0) loadDemoData();
+        rebuildIndexes();
+        renderAll();
+        return;
+      }
+      try {
+        const [dists, invs, lots, challans, chItems] = await Promise.all([
+          fetchAllPages("distributors", "name", true),
+          fetchAllPages("purchase_invoices", "purchase_date", false),
+          fetchAllPages("stock_lots", "expiry_date", true),
+          fetchAllPages("return_challans", "return_date", false),
+          fetchAllPages("return_challan_items", "id", true),
+        ]);
+        state.distributors = dists;
+        state.invoices = invs;
+        state.lots = lots;
+        const itemsByChallan = {};
+        chItems.forEach(it => {
+          if (!itemsByChallan[it.challan_id]) itemsByChallan[it.challan_id] = [];
+          itemsByChallan[it.challan_id].push(it);
+        });
+        state.challans = challans.map(c => ({ ...c, items: itemsByChallan[c.id] || [] }));
+        rebuildIndexes();
+        renderAll();
+      } catch (err) {
+        showToast("Failed to load data: " + (err.message || err), "error");
+      }
+    }
+
+    function getDistributorById(id) {
+      return state.distById.get(id) || state.distributors.find(d => d.id === id) || { id: "", name: "Unknown Distributor", phone: "", gstin: "", return_window_days: 90 };
+    }
+    function getInvoiceById(id) {
+      return state.invoiceById.get(id) || state.invoices.find(i => i.id === id) || { id: "", invoice_number: "—", purchase_date: "—", distributor_id: null };
+    }
+    function getLotById(id) {
+      return state.lotById.get(id) || state.lots.find(l => l.id === id) || null;
+    }
+
+    function switchView(viewName) {
+      state.activeView = viewName;
+      document.querySelectorAll(".view-section").forEach(s => s.classList.add("hidden"));
+      const target = document.getElementById("view-" + viewName);
+      if (target) target.classList.remove("hidden");
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        btn.classList.toggle("tab-active", btn.dataset.nav === viewName);
+        btn.classList.toggle("tab-idle", btn.dataset.nav !== viewName);
+      });
+      document.querySelectorAll(".bnav-btn").forEach(btn => {
+        btn.classList.toggle("bnav-active", btn.dataset.nav === viewName);
+        btn.classList.toggle("bnav-idle", btn.dataset.nav !== viewName);
+      });
+      renderActiveView();
+    }
+
+    function renderActiveView() {
+      const v = state.activeView;
+      if (v === "dashboard") renderDashboard();
+      else if (v === "stock") renderStockTable();
+      else if (v === "import") { renderInvoiceHistory(); renderImportUI(); }
+      else if (v === "returns") renderReturnBuilder();
+      else if (v === "challans") renderChallansTable();
+      else if (v === "distributors") renderDistributorsTable();
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function renderAll() {
+      populateDistributorDropdowns();
+      renderActiveView();
+    }
+
+    function populateDistributorDropdowns() {
+      const opts = state.distributors.map(d => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`).join("");
+      const stockFilter = document.getElementById("stock-dist-filter");
+      const prevStock = stockFilter.value || "all";
+      stockFilter.innerHTML = `<option value="all">All Vendors</option>` + opts;
+      stockFilter.value = prevStock;
+
+      ["imp-distributor", "man-distributor", "ret-distributor"].forEach(id => {
+        const el = document.getElementById(id);
+        const prev = el.value;
+        el.innerHTML = state.distributors.length
+          ? `<option value="">-- Select Distributor --</option>` + opts
+          : `<option value="">Add a distributor first</option>`;
+        if (prev && state.distributors.some(d => d.id === prev)) el.value = prev;
+      });
+    }
+
+    // =========================================================================
+    // VIEW 1: DASHBOARD (Effective Cost Valuation)
+    // =========================================================================
+    function renderDashboard() {
+      const activeLots = state.lots.filter(l => l.qty_remaining > 0);
+      let expVal = 0, expCnt = 0, d30Val = 0, d30Cnt = 0, d60Val = 0, d60Cnt = 0, d90Val = 0, d90Cnt = 0, badDateCnt = 0;
+
+      activeLots.forEach(l => {
+        const d = daysUntil(l.expiry_date);
+        if (Number.isNaN(d)) { badDateCnt++; return; }
+        const val = calcEffectiveStockValue(l.qty_remaining, l.paid_qty, l.free_qty, l.purchase_rate, l.discount_pct, l.gst_rate);
+        if (d < 0) { expVal += val; expCnt++; }
+        else if (d <= 30) { d30Val += val; d30Cnt++; }
+        else if (d <= 60) { d60Val += val; d60Cnt++; }
+        else if (d <= 90) { d90Val += val; d90Cnt++; }
+      });
+
+      const pendingChallans = state.challans.filter(c => c.status === "sent");
+      const pendingCNVal = pendingChallans.reduce((acc, c) => acc + (c.items || []).reduce((s, it) => s + Number(it.line_value || 0), 0), 0);
+      const overdueChallans = pendingChallans.filter(c => -daysUntil(c.return_date) > 60);
+
+      document.getElementById("dashboard-kpis").innerHTML = `
+        <div class="bg-white rounded-xl border border-red-200 p-4 shadow-sm">
+          <div class="text-[11px] font-semibold text-red-700 uppercase">Expired</div>
+          <div class="text-xl font-bold text-slate-900 mt-1">${fmtINR(expVal)}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">${expCnt} batch(es)</div>
+        </div>
+        <div class="bg-white rounded-xl border border-rose-200 p-4 shadow-sm">
+          <div class="text-[11px] font-semibold text-rose-700 uppercase">0–30 Days</div>
+          <div class="text-xl font-bold text-slate-900 mt-1">${fmtINR(d30Val)}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">${d30Cnt} batch(es)</div>
+        </div>
+        <div class="bg-white rounded-xl border border-amber-200 p-4 shadow-sm">
+          <div class="text-[11px] font-semibold text-amber-700 uppercase">31–60 Days</div>
+          <div class="text-xl font-bold text-slate-900 mt-1">${fmtINR(d60Val)}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">${d60Cnt} batch(es)</div>
+        </div>
+        <div class="bg-white rounded-xl border border-yellow-200 p-4 shadow-sm">
+          <div class="text-[11px] font-semibold text-yellow-700 uppercase">61–90 Days</div>
+          <div class="text-xl font-bold text-slate-900 mt-1">${fmtINR(d90Val)}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">${d90Cnt} batch(es)</div>
+        </div>
+        <div class="bg-white rounded-xl border border-teal-200 p-4 shadow-sm">
+          <div class="text-[11px] font-semibold text-teal-700 uppercase">Pending CN</div>
+          <div class="text-xl font-bold text-slate-900 mt-1">${fmtINR(pendingCNVal)}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">${pendingChallans.length} challan(s)</div>
+        </div>
+      `;
+
+      const alerts = [];
+      if (badDateCnt > 0) {
+        alerts.push(`<div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900"><strong>Corrupted Expiry Dates:</strong> ${badDateCnt} active batch(es) have an invalid expiry date and need attention.</div>`);
+      }
+      if (overdueChallans.length > 0) {
+        alerts.push(`
+          <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+            <span><strong>Credit Note Overdue (&gt;60 Days):</strong> ${overdueChallans.length} return challan(s) sent over 60 days ago still have no Credit Note recorded.</span>
+            <button data-jump-challans="1" class="font-semibold underline text-amber-950">Review Challans &rarr;</button>
+          </div>
+        `);
+      }
+      const curMonth = new Date().getMonth() + 1;
+      if (curMonth >= 10 && curMonth <= 11 && pendingChallans.length > 0) {
+        alerts.push(`<div class="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900"><strong>GST Sec 34(2) Reminder (30 November Deadline):</strong> Ensure unsettled Credit Notes for previous Financial Year purchases are declared before 30 November.</div>`);
+      }
+      document.getElementById("dashboard-alerts").innerHTML = alerts.join("");
+      document.querySelectorAll("[data-jump-challans]").forEach(b => b.addEventListener("click", () => switchView("challans")));
+
+      const queue = activeLots.filter(l => {
+        const d = daysUntil(l.expiry_date);
+        return Number.isNaN(d) || d <= 90;
+      }).sort((a, b) => String(a.expiry_date || "").localeCompare(String(b.expiry_date || "")));
+      const tbody = document.getElementById("dashboard-queue-body");
+      const dashPag = document.getElementById("dash-pagination-bar");
+      if (!queue.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-left sm:text-center text-slate-400">No expiring stock in the next 90 days.</td></tr>`;
+        dashPag.classList.add("hidden");
+        return;
+      }
+
+      const visibleQueue = queue.slice(0, state.dashLimit);
+      if (queue.length > visibleQueue.length) {
+        dashPag.classList.remove("hidden");
+        document.getElementById("dash-count-label").textContent = `Showing ${visibleQueue.length} of ${queue.length} expiring batches`;
+      } else {
+        dashPag.classList.add("hidden");
+      }
+
+      tbody.innerHTML = visibleQueue.map(l => {
+        const inv = getInvoiceById(l.invoice_id);
+        const dist = getDistributorById(inv.distributor_id);
+        const val = calcEffectiveStockValue(l.qty_remaining, l.paid_qty, l.free_qty, l.purchase_rate, l.discount_pct, l.gst_rate);
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3">
+              <div class="font-semibold text-slate-900">${escapeHtml(l.medicine_name)}</div>
+              <div class="text-[11px] text-slate-500">Batch: <span class="font-mono font-semibold text-slate-700">${escapeHtml(l.batch_no)}</span> ${l.rack_no ? `• Rack ${escapeHtml(l.rack_no)}` : ""}</div>
+            </td>
+            <td class="px-4 py-3">
+              <div class="font-semibold text-slate-800">${escapeHtml(dist.name)}</div>
+              <div class="text-[11px] text-slate-500">Inv: <span class="font-mono">${escapeHtml(inv.invoice_number)}</span></div>
+            </td>
+            <td class="px-4 py-3 text-slate-600">${escapeHtml(inv.purchase_date)}</td>
+            <td class="px-4 py-3">${expiryBadge(l.expiry_date)}</td>
+            <td class="px-4 py-3 text-right font-semibold">${Number(l.qty_remaining || 0)}</td>
+            <td class="px-4 py-3 text-right font-semibold text-slate-800">${fmtINR(val)}</td>
+            <td class="px-4 py-3 text-right">
+              <button type="button" data-return-dist="${escapeHtml(dist.id)}" class="px-2.5 py-1 rounded-md bg-teal-50 hover:bg-teal-100 text-teal-800 font-semibold text-[11px]">Return</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // =========================================================================
+    // VIEW 2: BATCH LOOKUP & ATOMIC STOCK +/-
+    // =========================================================================
+    function renderStockTable() {
+      const q = (document.getElementById("stock-search-input").value || "").trim().toLowerCase();
+      const statusF = document.getElementById("stock-status-filter").value;
+      const distF = document.getElementById("stock-dist-filter").value;
+
+      const filtered = state.lots.filter(l => {
+        const inv = getInvoiceById(l.invoice_id);
+        const dist = getDistributorById(inv.distributor_id);
+        if (distF !== "all" && inv.distributor_id !== distF) return false;
+
+        const d = daysUntil(l.expiry_date);
+        if (statusF === "zero") { if (l.qty_remaining > 0) return false; }
+        else {
+          if (l.qty_remaining <= 0) return false;
+          if (statusF === "expired" && !(Number.isNaN(d) || d < 0)) return false;
+          if (statusF === "30d" && (Number.isNaN(d) || d < 0 || d > 30)) return false;
+          if (statusF === "60d" && (Number.isNaN(d) || d <= 30 || d > 60)) return false;
+          if (statusF === "90d" && (Number.isNaN(d) || d <= 60 || d > 90)) return false;
+          if (statusF === "safe" && (Number.isNaN(d) || d <= 90)) return false;
+        }
+        if (q) {
+          const hay = `${l.medicine_name} ${l.batch_no} ${inv.invoice_number} ${dist.name} ${l.rack_no || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById("stock-table-body");
+      const pagBar = document.getElementById("stock-pagination-bar");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-left sm:text-center text-slate-400">No matching batches found.</td></tr>`;
+        pagBar.classList.add("hidden");
+        return;
+      }
+
+      const visible = filtered.slice(0, state.stockLimit);
+      if (filtered.length > visible.length) {
+        pagBar.classList.remove("hidden");
+        document.getElementById("stock-count-label").textContent = `Showing ${visible.length} of ${filtered.length} batches`;
+      } else {
+        pagBar.classList.add("hidden");
+      }
+
+      tbody.innerHTML = visible.map(l => {
+        const inv = getInvoiceById(l.invoice_id);
+        const dist = getDistributorById(inv.distributor_id);
+        const eff = effectiveUnitRate(l.paid_qty, l.free_qty, l.purchase_rate);
+        const maxQty = (l.paid_qty || 0) + (l.free_qty || 0);
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-semibold text-slate-900">${escapeHtml(l.medicine_name)}</td>
+            <td class="px-4 py-3">
+              <div class="font-mono font-semibold text-slate-800">${escapeHtml(l.batch_no)}</div>
+              <div class="text-[11px] text-slate-500">${l.rack_no ? "Rack: " + escapeHtml(l.rack_no) : "No rack"}</div>
+            </td>
+            <td class="px-4 py-3">${expiryBadge(l.expiry_date)}</td>
+            <td class="px-4 py-3 font-medium text-slate-800">${escapeHtml(dist.name)}</td>
+            <td class="px-4 py-3">
+              <div class="font-mono text-slate-800">${escapeHtml(inv.invoice_number)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(inv.purchase_date)}</div>
+            </td>
+            <td class="px-4 py-3 text-right">
+              <div class="font-semibold text-slate-900">${fmtINR(l.purchase_rate)}${l.free_qty ? ` <span class="text-[10px] font-medium text-teal-700">(Eff ${fmtINR(eff)})</span>` : ""}</div>
+              ${Number(l.mrp || 0) > 0 ? `<div class="text-[11px] font-medium text-slate-700">MRP ${fmtINR(l.mrp)}</div>` : ""}
+              <div class="text-[11px] text-slate-500">GST ${l.gst_rate}%${l.discount_pct ? ` • Disc ${l.discount_pct}%` : ""}</div>
+            </td>
+            <td class="px-4 py-3">
+              <div class="flex items-center justify-center gap-1" data-lot-controls="${escapeHtml(l.id)}">
+                <button type="button" data-adj-lot="${escapeHtml(l.id)}" data-delta="-1" aria-label="Decrease quantity" class="w-11 h-11 sm:w-8 sm:h-8 rounded-lg border border-slate-300 hover:bg-slate-100 font-bold text-slate-700">-</button>
+                <input data-set-lot="${escapeHtml(l.id)}" type="number" min="0" max="${maxQty}" value="${Number(l.qty_remaining || 0)}" aria-label="Remaining quantity" title="Type exact shelf qty and press Enter" class="w-14 h-11 sm:h-8 text-center font-bold text-slate-900 rounded-lg border border-slate-200 focus:border-teal-500 text-xs bg-white outline-none" />
+                <button type="button" data-adj-lot="${escapeHtml(l.id)}" data-delta="1" aria-label="Increase quantity" class="w-11 h-11 sm:w-8 sm:h-8 rounded-lg border border-slate-300 hover:bg-slate-100 font-bold text-slate-700">+</button>
+              </div>
+              <div class="text-[10px] text-center text-slate-400 mt-0.5">Bought: ${Number(l.paid_qty || 0)}${Number(l.free_qty || 0) ? `+${Number(l.free_qty)}F` : ""}</div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("[data-adj-lot]").forEach(btn => {
+        btn.addEventListener("click", () => adjustLotQty(btn.dataset.adjLot, parseInt(btn.dataset.delta, 10), btn));
+      });
+      tbody.querySelectorAll("[data-set-lot]").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const lot = getLotById(inp.dataset.setLot);
+          if (!lot) return;
+          const target = parseInt(inp.value, 10);
+          const maxQty = (lot.paid_qty || 0) + (lot.free_qty || 0);
+          if (!Number.isFinite(target) || target < 0 || target > maxQty) {
+            showToast(`Enter a quantity between 0 and ${maxQty}.`, "warning");
+            inp.value = lot.qty_remaining;
+            return;
+          }
+          const delta = target - lot.qty_remaining;
+          if (delta !== 0) adjustLotQty(lot.id, delta, inp);
+        });
+      });
+    }
+
+    async function adjustLotQty(lotId, delta) {
+      const lot = getLotById(lotId);
+      if (!lot || state.inFlightLots.has(lotId)) return;
+
+      if (state.demoMode) {
+        const maxQty = (lot.paid_qty || 0) + (lot.free_qty || 0);
+        const next = lot.qty_remaining + delta;
+        if (next < 0 || next > maxQty) { showToast(`Remaining qty must stay between 0 and ${maxQty}.`, "warning"); renderStockTable(); return; }
+        lot.qty_remaining = next;
+        renderStockTable();
+        return;
+      }
+
+      state.inFlightLots.add(lotId);
+      const wrap = document.querySelector(`[data-lot-controls="${CSS.escape(lotId)}"]`);
+      const ctrls = wrap ? Array.from(wrap.querySelectorAll("button, input")) : [];
+      ctrls.forEach(el => { el.disabled = true; });
+      try {
+        const { data, error } = await sb.rpc("adjust_stock_lot_qty", { p_lot_id: lotId, p_delta: delta });
+        if (error) { showToast(error.message, "error"); renderStockTable(); return; }
+        lot.qty_remaining = data.qty_remaining;
+        renderStockTable();
+      } catch (err) {
+        showToast("Stock update failed: " + (err.message || err), "error");
+        renderStockTable();
+      } finally {
+        state.inFlightLots.delete(lotId);
+        ctrls.forEach(el => { el.disabled = false; });
+      }
+    }
+
+    // =========================================================================
+    // VIEW 3: TIGHT HEADER MAPPER + TRIPLE-LOCK IMPORTER
+    // =========================================================================
+    const MAP_RULES = {
+      medicine_name: { exact: ["medicine", "medicine name", "product", "product name", "item", "item name", "drug", "particulars", "description"], exclude: ["code", "id", "no", "num", "number", "hsn", "sr", "sl", "serial", "qty", "rate", "amt", "amount", "tax", "gst", "disc", "batch", "exp"] },
+      batch_no:      { exact: ["batch", "b.no", "bno", "batch no", "batch no.", "batch number", "lot", "lot no"], exclude: [] },
+      expiry:        { exact: ["exp", "exp.", "expiry", "exp date", "expiry date", "exp dt", "exp. date"], exclude: [] },
+      free_qty:      { exact: ["free", "free qty", "free pcs", "sch", "scheme", "bonus", "bonus qty"], exclude: [] },
+      qty:           { exact: ["qty", "quantity", "pcs", "strips", "paid qty", "pack qty", "bill qty"], exclude: ["free", "scheme", "sch", "bonus"] },
+      mrp:           { exact: ["mrp", "m.r.p", "m.r.p."], exclude: [] },
+      discount_pct:  { exact: ["disc", "disc%", "disc %", "discount", "discount%", "dis%", "td%", "disc rate"], exclude: [] },
+      gst_rate:      { exact: ["gst", "gst%", "gst %", "tax", "tax%", "igst", "cgst+sgst", "gst rate"], exclude: ["amt", "amount", "val", "value"] },
+      purchase_rate: { exact: ["rate", "ptr", "p.rate", "purchase rate", "unit rate", "net rate", "p rate"], exclude: ["disc", "discount", "mrp", "gst", "tax"] },
+      rack_no:       { exact: ["rack", "rack no", "shelf", "location", "bin"], exclude: [] },
+    };
+
+    const MAP_FIELDS = [
+      { key: "medicine_name", label: "Medicine Name *" },
+      { key: "batch_no", label: "Batch No *" },
+      { key: "expiry", label: "Expiry Date *" },
+      { key: "qty", label: "Paid Qty / Scheme *" },
+      { key: "free_qty", label: "Free Qty (Optional)" },
+      { key: "purchase_rate", label: "Purchase Rate (₹) *" },
+      { key: "mrp", label: "MRP (₹)" },
+      { key: "discount_pct", label: "Discount %" },
+      { key: "gst_rate", label: "GST % *" },
+      { key: "rack_no", label: "Rack / Shelf" },
+    ];
+
+    function normHeader(h) {
+      return String(h ?? "").toLowerCase()
+        .replace(/m\.\s*r\.\s*p\.?/g, "mrp")
+        .replace(/[()\[\]₹]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function detectHeaderRow(grid) {
+      let bestIdx = 0, bestScore = -1;
+      const limit = Math.min(grid.length, 25);
+      for (let i = 0; i < limit; i++) {
+        const row = (grid[i] || []).map(normHeader);
+        let score = 0;
+        for (const rule of Object.values(MAP_RULES)) {
+          if (row.some(cell => rule.exact.includes(cell))) score++;
+        }
+        if (score > bestScore) { bestScore = score; bestIdx = i; }
+      }
+      return bestIdx;
+    }
+
+    // Strict word-boundary + exclusion auto-mapper (never maps same column twice)
+    function autoMapColumns(headers) {
+      const mapping = {};
+      const usedCols = new Set();
+      const normHeaders = headers.map(normHeader);
+
+      // Order: more specific fields first (free_qty before qty, discount_pct & gst_rate before purchase_rate)
+      const order = ["medicine_name", "batch_no", "expiry", "free_qty", "qty", "mrp", "discount_pct", "gst_rate", "purchase_rate", "rack_no"];
+
+      for (const field of order) {
+        const rule = MAP_RULES[field];
+        let found = -1;
+
+        // Pass 1: exact match
+        for (let i = 0; i < normHeaders.length; i++) {
+          if (usedCols.has(i)) continue;
+          if (rule.exact.includes(normHeaders[i])) { found = i; break; }
+        }
+        // Pass 2: word-boundary token match respecting exclusions
+        if (found === -1) {
+          for (let i = 0; i < normHeaders.length; i++) {
+            if (usedCols.has(i) || !normHeaders[i]) continue;
+            const h = normHeaders[i];
+            if (rule.exclude.some(ex => h.includes(ex))) continue;
+            const tokens = h.split(/[\s_/.-]+/).filter(Boolean);
+            if (rule.exact.some(syn => tokens.includes(syn))) { found = i; break; }
+          }
+        }
+        mapping[field] = found;
+        if (found >= 0) usedCols.add(found);
+      }
+      return mapping;
+    }
+
+    function isLikelyJunkRow(cells, medVal, batchVal, expVal) {
+      const joined = cells.map(c => String(c ?? "").trim()).join(" ").trim();
+      if (!joined) return true;
+      if (!medVal && !batchVal && !expVal) return true;
+      if (batchVal) return false;
+      const medLower = (medVal || joined).toLowerCase().trim();
+      const footerRe = /^(grand\s*total|sub\s*total|subtotal|total(\s*(amount|amt|qty|value|payable|inr|rs\.?|:|-|$))|gst\s*summary|cgst|sgst|igst|round\s*off|net\s*payable|amount\s*in\s*words|bank\s*details|terms\s*(&|and)|e\.?\s*&\s*o\.?\s*e)/i;
+      return footerRe.test(medLower);
+    }
+
+    function validateParsedRow(r) {
+      const errs = [];
+      if (!r.medicine_name || !r.medicine_name.trim()) errs.push("Missing medicine name");
+      else if (/^[=+\-@]/.test(r.medicine_name.trim())) errs.push("Medicine name cannot start with formula char (=,+,-,@)");
+      if (!r.batch_no || !r.batch_no.trim()) errs.push("Missing batch no");
+      else if (/^[=+\-@]/.test(r.batch_no.trim())) errs.push("Batch cannot start with formula char");
+      if (r.expiry_ambiguous) errs.push("Ambiguous Excel date — type MM/YYYY explicitly");
+      else if (!r.expiry_date) errs.push("Invalid expiry date");
+
+      const paid = Number(r.paid_qty);
+      const free = Number(r.free_qty);
+      if (r.paid_invalid || !Number.isFinite(paid)) errs.push("Invalid paid qty");
+      else if (r.paid_negative || paid < 0) errs.push("Paid qty cannot be negative");
+      else if (r.paid_fractional || !Number.isInteger(paid)) errs.push("Paid qty must be a whole number");
+
+      if (r.free_invalid || !Number.isFinite(free)) errs.push("Invalid free qty");
+      else if (r.free_negative || free < 0) errs.push("Free qty cannot be negative");
+      else if (r.free_fractional || !Number.isInteger(free)) errs.push("Free qty must be a whole number");
+
+      if (r.conflict_free) errs.push("Conflicting free qty (scheme vs Free column)");
+      if (Number.isFinite(paid) && Number.isFinite(free) && paid >= 0 && free >= 0 && (paid + free) <= 0) {
+        errs.push("Qty must be > 0");
+      }
+
+      const rate = Number(r.purchase_rate);
+      const mrp = Number(r.mrp);
+      if (!Number.isFinite(rate) || rate < 0) errs.push("Rate cannot be negative");
+      else if (paid > 0 && !(rate > 0)) errs.push("Rate must be > 0");
+      if (!Number.isFinite(mrp) || mrp < 0) errs.push("MRP cannot be negative");
+      else if (mrp > 0 && rate > mrp) errs.push("Rate exceeds MRP");
+
+      if (r.discount_pct === null || r.discount_pct === undefined || !Number.isFinite(r.discount_pct) || r.discount_pct < 0 || r.discount_pct > 100) {
+        errs.push("Discount% must be 0–100");
+      }
+      if (r.gst_rate === null || r.gst_rate === undefined || !Number.isFinite(r.gst_rate) || r.gst_rate < 0 || r.gst_rate > 28) {
+        errs.push("Invalid/missing GST% (enter 0 for exempt)");
+      }
+      r.errors = errs;
+      return r;
+    }
+
+    // Reads "Rs.120.50", "₹1,200", "M.R.P. 45/-". Blank = 0, unreadable = NaN (flagged, never guessed)
+    function parseMoney(raw) {
+      const t = String(raw ?? "")
+        .replace(/,/g, "")
+        .replace(/₹|\/-|\b(m\.?r\.?p\.?|rs\.?|inr)(?![a-z])/gi, "")
+        .replace(/^\s*[:=]/, "")
+        .trim();
+      if (!t) return 0;
+      return /^-?(\d+(\.\d*)?|\.\d+)$/.test(t) ? Number(t) : NaN;
+    }
+
+    function extractRowUsingMapping(cells, rawRowNum) {
+      const map = state.imp.mapping;
+      const getVal = (key) => (map[key] >= 0 ? cells[map[key]] : "");
+      const medVal = String(getVal("medicine_name") ?? "").trim();
+      const batchVal = String(getVal("batch_no") ?? "").trim();
+      const expRaw = String(getVal("expiry") ?? "").trim();
+      const { iso, ambiguous } = parsePharmaExpiryDetailed(expRaw);
+      const qtyInfo = parseQtyScheme(getVal("qty"), getVal("free_qty"));
+      const mrp = parseMoney(getVal("mrp"));
+      const rate = parseMoney(getVal("purchase_rate"));
+      const disc = parseDiscountPct(getVal("discount_pct"));
+      const gst = parseGstRate(getVal("gst_rate"));
+      const rack = String(getVal("rack_no") ?? "").trim();
+
+      return validateParsedRow({
+        id: "row_" + rawRowNum + "_" + Math.random().toString(36).slice(2, 6),
+        rawRowNum,
+        medicine_name: medVal,
+        batch_no: batchVal.toUpperCase(),
+        expiry_raw: expRaw,
+        expiry_date: iso,
+        expiry_ambiguous: ambiguous,
+        paid_qty: qtyInfo.paid,
+        free_qty: qtyInfo.free,
+        paid_negative: qtyInfo.paidNegative,
+        paid_fractional: qtyInfo.paidFractional,
+        paid_invalid: qtyInfo.paidInvalid,
+        free_negative: qtyInfo.freeNegative,
+        free_fractional: qtyInfo.freeFractional,
+        free_invalid: qtyInfo.freeInvalid,
+        conflict_free: qtyInfo.conflictFree,
+        mrp: Number.isFinite(mrp) ? mrp : NaN,
+        purchase_rate: Number.isFinite(rate) ? rate : NaN,
+        discount_pct: disc,
+        discount_raw: String(getVal("discount_pct") ?? "").trim(),
+        gst_rate: gst,
+        gst_raw: String(getVal("gst_rate") ?? "").trim(),
+        rack_no: rack,
+        errors: [],
+      });
+    }
+
+    function applyGridAndMapping(useSavedTemplate = true) {
+      const grid = state.imp.rawGrid;
+      if (!grid.length) return;
+
+      const hIdx = Math.max(0, Math.min(state.imp.headerRowIdx, grid.length - 1));
+      const headers = (grid[hIdx] || []).map((c, idx) => String(c ?? "").trim() || `Column ${idx + 1}`);
+      state.imp.headers = headers;
+
+      const distId = document.getElementById("imp-distributor").value;
+      const dist = getDistributorById(distId);
+      if (useSavedTemplate && dist?.csv_mapping_json && Object.keys(state.imp.mapping).length === 0) {
+        const saved = dist.csv_mapping_json;
+        const validSaved = {};
+        for (const f of MAP_FIELDS) {
+          const colName = saved[f.key];
+          validSaved[f.key] = colName ? headers.findIndex(h => h.toLowerCase() === colName.toLowerCase()) : -1;
+        }
+        if (validSaved.medicine_name >= 0 && validSaved.batch_no >= 0) {
+          state.imp.mapping = validSaved;
+          showToast(`Loaded saved CSV template for ${dist.name}`, "info");
+        } else {
+          state.imp.mapping = autoMapColumns(headers);
+        }
+      } else if (Object.keys(state.imp.mapping).length === 0) {
+        state.imp.mapping = autoMapColumns(headers);
+      }
+
+      const map = state.imp.mapping;
+      const parsed = [];
+      const quarantine = [];
+
+      for (let i = 0; i <= hIdx; i++) {
+        const cells = grid[i] || [];
+        quarantine.push({
+          rawRowNum: i + 1,
+          rawText: cells.filter(c => String(c ?? "").trim() !== "").join(" | ") || "(Blank row)",
+          cells,
+          tag: i === hIdx ? "Header Row" : "Top Metadata",
+        });
+      }
+
+      for (let i = hIdx + 1; i < grid.length; i++) {
+        const cells = grid[i] || [];
+        const medVal = String(map.medicine_name >= 0 ? cells[map.medicine_name] ?? "" : "").trim();
+        const batchVal = String(map.batch_no >= 0 ? cells[map.batch_no] ?? "" : "").trim();
+        const expVal = String(map.expiry >= 0 ? cells[map.expiry] ?? "" : "").trim();
+
+        if (isLikelyJunkRow(cells, medVal, batchVal, expVal)) {
+          quarantine.push({
+            rawRowNum: i + 1,
+            rawText: cells.filter(c => String(c ?? "").trim() !== "").join(" | ") || "(Blank row)",
+            cells,
+            tag: "Footer / Blank",
+          });
+          continue;
+        }
+        parsed.push(extractRowUsingMapping(cells, i + 1));
+      }
+
+      state.imp.parsedRows = parsed;
+      state.imp.quarantineRows = quarantine;
+      state.imp.aiVerified = false;
+      state.imp.aiAuditResult = null;
+      renderImportUI();
+    }
+
+    function resetAiCheck() {
+      state.imp.aiVerified = false;
+      state.imp.aiAuditResult = null;
+    }
+
+    function renderImportUI() {
+      const mappingCard = document.getElementById("imp-mapping-card");
+      const previewCard = document.getElementById("imp-preview-card");
+
+      const sheetWrap = document.getElementById("imp-sheet-wrap");
+      const sheetSel = document.getElementById("imp-sheet-select");
+      if (state.imp.sheetNames.length > 1) {
+        sheetWrap.classList.remove("hidden");
+        sheetSel.innerHTML = state.imp.sheetNames.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+        sheetSel.value = state.imp.activeSheet;
+      } else {
+        sheetWrap.classList.add("hidden");
+      }
+
+      if (state.imp.rawGrid.length > 0) {
+        mappingCard.classList.remove("hidden");
+        document.getElementById("imp-header-row-num").value = state.imp.headerRowIdx + 1;
+        const headerOpts = `<option value="-1">-- Not Mapped --</option>` +
+          state.imp.headers.map((h, i) => `<option value="${i}">${escapeHtml(h)}</option>`).join("");
+
+        document.getElementById("imp-mapping-grid").innerHTML = MAP_FIELDS.map(f => `
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">${f.label}</label>
+            <select data-map-field="${f.key}" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white">${headerOpts}</select>
+          </div>
+        `).join("");
+
+        MAP_FIELDS.forEach(f => {
+          const sel = document.querySelector(`[data-map-field="${f.key}"]`);
+          if (sel) {
+            sel.value = String(state.imp.mapping[f.key] ?? -1);
+            sel.addEventListener("change", () => {
+              state.imp.mapping[f.key] = parseInt(sel.value, 10);
+              applyGridAndMapping(false);
+            });
+          }
+        });
+      } else {
+        mappingCard.classList.add("hidden");
+      }
+
+      if (!state.imp.parsedRows.length && !state.imp.quarantineRows.length) {
+        previewCard.classList.add("hidden");
+        return;
+      }
+      previewCard.classList.remove("hidden");
+
+      const validCnt = state.imp.parsedRows.filter(r => r.errors.length === 0).length;
+      const errCnt = state.imp.parsedRows.filter(r => r.errors.length > 0).length;
+      const quarCnt = state.imp.quarantineRows.length;
+      const calcTotal = state.imp.parsedRows.reduce((s, r) => s + calcInvoiceLineValue(r.paid_qty, r.purchase_rate, r.discount_pct, r.gst_rate ?? 0), 0);
+      const totalUnits = state.imp.parsedRows.reduce((s, r) => s + (Number(r.paid_qty) || 0) + (Number(r.free_qty) || 0), 0);
+
+      document.getElementById("imp-accounting-bar").innerHTML =
+        `<strong>${validCnt}</strong> valid${errCnt ? ` • <span class="text-red-700 font-semibold">${errCnt} errors</span>` : ""} • <strong>${totalUnits}</strong> strips • <strong>${fmtINR(calcTotal)}</strong>`;
+
+      document.getElementById("badge-ai-count").classList.toggle("hidden", !state.imp.aiFilledCount);
+      document.getElementById("badge-ai-total").classList.toggle("hidden", !state.imp.aiFilledTotal);
+
+      const lock1Pass = state.imp.parsedRows.length > 0 && errCnt === 0;
+      const expCount = parseInt(document.getElementById("imp-expected-count").value || "0", 10);
+      const expTotalRaw = document.getElementById("imp-expected-total").value;
+      const expTotal = expTotalRaw !== "" ? parseFloat(expTotalRaw) : null;
+      const skipTotal = document.getElementById("imp-skip-total").checked;
+
+      let lock2Pass = false;
+      let lock2Msg = "Enter Total Items & Bill Total above";
+      if (expCount > 0) {
+        const countMatch = state.imp.parsedRows.length === expCount;
+        const totalProvided = expTotal !== null && Number.isFinite(expTotal) && expTotal > 0;
+        const totalMatch = skipTotal || (totalProvided && Math.abs(calcTotal - expTotal) <= 2.0);
+        lock2Pass = countMatch && totalMatch;
+        if (!countMatch) {
+          const diff = expCount - state.imp.parsedRows.length;
+          lock2Msg = diff > 0
+            ? `Missing ${diff} item(s) vs bill (${state.imp.parsedRows.length}/${expCount}). Check Excluded Rows.`
+            : `${Math.abs(diff)} extra row(s) vs bill (${state.imp.parsedRows.length}/${expCount}).`;
+        } else if (!skipTotal && !totalProvided) {
+          lock2Msg = `Count OK (${expCount}). Enter Bill Total or check "Skip total check".`;
+        } else if (!totalMatch) {
+          lock2Msg = `Count OK (${expCount}), total off by ${fmtINR(Math.abs(calcTotal - expTotal))} (±₹2 allowed).`;
+        } else {
+          lock2Msg = `Matched ${expCount} items${!skipTotal ? ` & ${fmtINR(calcTotal)}` : " (total skipped)"}`;
+        }
+      }
+
+      const distId = document.getElementById("imp-distributor").value;
+      const invNo = (document.getElementById("imp-invoice-no").value || "").trim().toLowerCase();
+      const dupInv = distId && invNo && state.invoices.some(i => i.distributor_id === distId && i.invoice_number.toLowerCase() === invNo);
+      const dupHash = state.imp.fileSha256 && state.invoices.find(i => i.file_sha256 && i.file_sha256 === state.imp.fileSha256);
+      const lock3Pass = !dupInv && !dupHash && Boolean(distId) && Boolean(invNo) && Boolean(document.getElementById("imp-purchase-date").value);
+      let lock3Msg = "Ready";
+      if (!distId || !invNo || !document.getElementById("imp-purchase-date").value) lock3Msg = "Select distributor, invoice & date";
+      else if (dupInv) lock3Msg = "BLOCKED: Invoice No already exists for this distributor";
+      else if (dupHash) lock3Msg = `BLOCKED: Exact file already imported under #${dupHash.invoice_number}`;
+
+      const lockBox = (ok, title, msg) => `
+        <div class="rounded-lg border p-3 ${ok ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-red-50 border-red-200 text-red-900"}">
+          <div class="text-xs font-bold flex items-center gap-1.5">
+            <i data-lucide="${ok ? "lock-open" : "lock"}" class="w-3.5 h-3.5"></i> ${title}
+          </div>
+          <div class="text-[11px] mt-0.5">${escapeHtml(msg)}</div>
+        </div>
+      `;
+
+      document.getElementById("imp-locks-strip").innerHTML =
+        lockBox(lock1Pass, "1. Rows", lock1Pass ? "All rows valid" : `${errCnt} row(s) need fix`) +
+        lockBox(lock2Pass, "2. Count & Total", lock2Msg) +
+        lockBox(lock3Pass, "3. Bill Info", lock3Msg);
+
+      document.getElementById("btn-confirm-import").disabled = state.inFlightImport || !(lock1Pass && lock2Pass && lock3Pass);
+      const aiBtn = document.getElementById("btn-ai-audit");
+      const canAiAudit = state.imp.rawGrid.length > 0;
+      aiBtn.disabled = !canAiAudit;
+      aiBtn.classList.toggle("opacity-50", !canAiAudit);
+      aiBtn.classList.toggle("cursor-not-allowed", !canAiAudit);
+      aiBtn.title = canAiAudit ? "Cross-check parsed rows against raw file" : "Only available for CSV/Excel/Paste files (photos have no raw text grid)";
+
+      const aiBanner = document.getElementById("imp-ai-banner");
+      if (state.imp.aiAuditResult) {
+        const res = state.imp.aiAuditResult;
+        const pass = res.status === "PASS";
+        aiBanner.className = `rounded-xl p-4 text-xs border ${pass ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-rose-50 border-rose-200 text-rose-900"}`;
+        const issueHtml = (res.issues || []).map(is => `<li class="mt-1">Row #${Number(is.row_index ?? 0) + 1} (${escapeHtml(is.field)}): ${escapeHtml(is.message)} ${is.suggested_fix ? `&rarr; <strong>${escapeHtml(is.suggested_fix)}</strong>` : ""}</li>`).join("");
+        const qFpHtml = (res.quarantine_false_positives || []).map(q => `<li class="mt-1">Excluded Row #${Number(q.raw_row_number ?? 0)}: ${escapeHtml(q.reason)}</li>`).join("");
+        aiBanner.innerHTML = `
+          <div class="font-bold flex items-center gap-1.5"><i data-lucide="sparkles" class="w-4 h-4"></i> Gemini AI Audit Verdict: ${escapeHtml(res.status)}</div>
+          <p class="mt-1">${escapeHtml(res.summary || "")}</p>
+          ${issueHtml || qFpHtml ? `<ul class="list-disc pl-5 mt-1">${qFpHtml}${issueHtml}</ul>` : ""}
+        `;
+        aiBanner.classList.remove("hidden");
+      } else {
+        aiBanner.classList.add("hidden");
+      }
+
+      const tbody = document.getElementById("imp-preview-tbody");
+      tbody.innerHTML = state.imp.parsedRows.map((r, idx) => {
+        const hasErr = r.errors.length > 0;
+        const gstDisplay = r.gst_rate === null || r.gst_rate === undefined ? (r.gst_raw || "") : String(r.gst_rate);
+        return `
+          <tr class="${hasErr ? "bg-red-50/70" : "hover:bg-slate-50"}">
+            <td class="px-2.5 py-2 text-slate-500 font-mono">${idx + 1}</td>
+            <td class="px-2.5 py-2">
+              <input data-edit-id="${r.id}" data-field="medicine_name" type="text" value="${escapeHtml(r.medicine_name)}" class="w-44 rounded border ${!r.medicine_name ? "border-red-500" : "border-slate-200"} px-2 py-1 text-xs bg-white" />
+            </td>
+            <td class="px-2.5 py-2">
+              <input data-edit-id="${r.id}" data-field="batch_no" type="text" value="${escapeHtml(r.batch_no)}" class="w-24 rounded border ${!r.batch_no ? "border-red-500" : "border-slate-200"} px-2 py-1 text-xs font-mono uppercase bg-white" />
+            </td>
+            <td class="px-2.5 py-2">
+              <input data-edit-id="${r.id}" data-field="expiry_raw" type="text" value="${escapeHtml(r.expiry_raw)}" placeholder="MM/YYYY" class="w-24 rounded border ${!r.expiry_date || r.expiry_ambiguous ? "border-red-500" : "border-slate-200"} px-2 py-1 text-xs bg-white" />
+              <div class="text-[10px] mt-0.5 ${r.expiry_date && !r.expiry_ambiguous ? "text-emerald-700 font-semibold" : "text-red-600 font-semibold"}">${r.expiry_ambiguous ? "Ambiguous! Enter MM/YYYY" : (r.expiry_date ? "&rarr; " + fmtExpiryMMYYYY(r.expiry_date) : "Unreadable")}</div>
+            </td>
+            <td class="px-2.5 py-2">
+              <div class="flex items-center gap-1">
+                <input data-edit-id="${r.id}" data-field="paid_qty" type="number" min="0" value="${r.paid_qty}" class="w-14 rounded border border-slate-200 px-1.5 py-1 text-xs bg-white" />
+                <span class="text-slate-400">+</span>
+                <input data-edit-id="${r.id}" data-field="free_qty" type="number" min="0" value="${r.free_qty}" class="w-12 rounded border border-slate-200 px-1.5 py-1 text-xs bg-white" />
+              </div>
+            </td>
+            <td class="px-2.5 py-2">
+              <input data-edit-id="${r.id}" data-field="purchase_rate" type="number" step="0.01" min="0" value="${Number.isFinite(r.purchase_rate) ? r.purchase_rate : ""}" class="w-20 rounded border ${r.paid_qty > 0 && !(r.purchase_rate > 0) ? "border-red-500" : "border-slate-200"} px-1.5 py-1 text-xs bg-white" />
+            </td>
+            <td class="px-2.5 py-2">
+              <input data-edit-id="${r.id}" data-field="mrp" type="number" step="0.01" min="0" value="${Number.isFinite(r.mrp) ? r.mrp : ""}" placeholder="0.00" class="w-20 rounded border ${!Number.isFinite(r.mrp) || r.mrp < 0 || (r.mrp > 0 && r.purchase_rate > r.mrp) ? "border-red-500" : "border-slate-200"} px-1.5 py-1 text-xs bg-white" />
+            </td>
+            <td class="px-2.5 py-2">
+              <div class="flex items-center gap-1">
+                <input data-edit-id="${r.id}" data-field="discount_pct" type="text" value="${escapeHtml(r.discount_pct === null ? (r.discount_raw || "") : String(r.discount_pct))}" placeholder="0 / 10+5" class="w-14 rounded border ${r.discount_pct === null ? "border-red-500" : "border-slate-200"} px-1 py-1 text-xs bg-white" />
+                <span class="text-slate-400">/</span>
+                <input data-edit-id="${r.id}" data-field="gst_rate" type="text" value="${escapeHtml(gstDisplay)}" placeholder="0/5/12" class="w-14 rounded border ${r.gst_rate === null ? "border-red-500" : "border-slate-200"} px-1 py-1 text-xs bg-white" />
+              </div>
+            </td>
+            <td class="px-2.5 py-2">
+              ${hasErr
+                ? `<span class="text-[11px] font-semibold text-red-700">${escapeHtml(r.errors.join("; "))}</span>`
+                : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800">Valid</span>`}
+            </td>
+            <td class="px-2.5 py-2 text-right">
+              <button data-quarantine-id="${r.id}" type="button" class="text-[11px] text-amber-800 hover:underline font-semibold">Quarantine</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("[data-edit-id]").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const row = state.imp.parsedRows.find(x => x.id === inp.dataset.editId);
+          if (!row) return;
+          const f = inp.dataset.field;
+          if (f === "expiry_raw") {
+            row.expiry_raw = inp.value.trim();
+            const parsedExp = parsePharmaExpiryDetailed(row.expiry_raw);
+            row.expiry_date = parsedExp.iso;
+            row.expiry_ambiguous = parsedExp.ambiguous;
+          } else if (f === "gst_rate") {
+            row.gst_raw = inp.value.trim();
+            row.gst_rate = parseGstRate(inp.value);
+          } else if (f === "paid_qty") {
+            const p = parseStrictWholeNumber(inp.value);
+            row.paid_qty = p.val; row.paid_negative = p.negative; row.paid_fractional = p.fractional; row.paid_invalid = p.invalid;
+          } else if (f === "free_qty") {
+            const p = parseStrictWholeNumber(inp.value);
+            row.free_qty = p.val; row.free_negative = p.negative; row.free_fractional = p.fractional; row.free_invalid = p.invalid; row.conflict_free = false;
+          } else if (f === "discount_pct") {
+            row.discount_raw = inp.value.trim();
+            row.discount_pct = parseDiscountPct(inp.value);
+          } else if (f === "purchase_rate" || f === "mrp") {
+            const v = inp.value.trim() === "" ? 0 : parseFloat(inp.value);
+            row[f] = Number.isFinite(v) ? v : NaN;
+          } else {
+            row[f] = inp.value.trim();
+          }
+          validateParsedRow(row);
+          resetAiCheck();
+          renderImportUI();
+        });
+      });
+
+      tbody.querySelectorAll("[data-quarantine-id]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = state.imp.parsedRows.findIndex(x => x.id === btn.dataset.quarantineId);
+          if (idx === -1) return;
+          const [removed] = state.imp.parsedRows.splice(idx, 1);
+          const originalRow = state.imp.rawGrid[removed.rawRowNum - 1] || [removed.medicine_name, removed.batch_no, removed.expiry_raw];
+          state.imp.quarantineRows.push({
+            rawRowNum: removed.rawRowNum,
+            rawText: `${removed.medicine_name} | ${removed.batch_no} | ${removed.expiry_raw}`,
+            cells: originalRow,
+            tag: "Manually Quarantined",
+          });
+          resetAiCheck();
+          renderImportUI();
+        });
+      });
+
+      document.getElementById("imp-quarantine-title").textContent = `Excluded Rows (${quarCnt})`;
+      document.getElementById("imp-quarantine-list").innerHTML = state.imp.quarantineRows.map((q, qi) => `
+        <div class="flex items-center justify-between gap-2 bg-white border border-amber-200 rounded-lg px-3 py-1.5 text-[11px]">
+          <div class="truncate">
+            <span class="font-mono font-bold text-amber-800 mr-1.5">Row ${q.rawRowNum}</span>
+            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold mr-1.5">${escapeHtml(q.tag)}</span>
+            <span class="text-slate-600">${escapeHtml(q.rawText)}</span>
+          </div>
+          <button data-restore-q="${qi}" type="button" class="shrink-0 px-2 py-0.5 rounded bg-teal-50 hover:bg-teal-100 text-teal-800 font-semibold">Restore as Medicine</button>
+        </div>
+      `).join("");
+
+      // Restore uses active column mapping instead of hardcoded positional columns!
+      document.querySelectorAll("[data-restore-q]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const qi = parseInt(btn.dataset.restoreQ, 10);
+          const [q] = state.imp.quarantineRows.splice(qi, 1);
+          state.imp.parsedRows.push(extractRowUsingMapping(q.cells || [], q.rawRowNum));
+          resetAiCheck();
+          renderImportUI();
+        });
+      });
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    async function handleFileUpload(file) {
+      const fileInp = document.getElementById("imp-file-input");
+      if (fileInp) fileInp.value = "";
+      if (!file) return;
+      document.getElementById("imp-file-status").textContent = `Processing ${file.name}...`;
+      const buf = await file.arrayBuffer();
+      const sha256 = await computeSHA256(buf);
+      state.imp.fileSha256 = sha256;
+      state.imp.sourceFilename = file.name;
+
+      const ext = file.name.split(".").pop().toLowerCase();
+      if (["pdf", "png", "jpg", "jpeg", "webp"].includes(ext)) {
+        state.imp.importMethod = "pdf_ai";
+        await handlePdfOrImageAIExtract(file);
+        return;
+      }
+
+      if (!window.XLSX) {
+        showToast("Spreadsheet library failed to load (offline). Use Paste Table or reload online.", "error");
+        document.getElementById("imp-file-status").textContent = "Excel parser unavailable offline";
+        return;
+      }
+      try {
+        state.imp.importMethod = "csv_excel";
+        const wb = XLSX.read(buf, { type: "array", cellDates: false });
+        state.imp.workbook = wb;
+        state.imp.sheetNames = wb.SheetNames || [];
+        state.imp.activeSheet = state.imp.sheetNames[0] || "";
+        loadActiveExcelSheet(true);
+        document.getElementById("imp-file-status").textContent = `Loaded ${file.name} (${state.imp.rawGrid.length} rows)`;
+      } catch (err) {
+        showToast("Could not read spreadsheet: " + err.message, "error");
+        document.getElementById("imp-file-status").textContent = "";
+      }
+    }
+
+    function loadActiveExcelSheet(useSavedTemplate = true) {
+      const wb = state.imp.workbook;
+      if (!wb || !state.imp.activeSheet) return;
+      const sheet = wb.Sheets[state.imp.activeSheet];
+      const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: "" });
+      state.imp.rawGrid = grid;
+      state.imp.headerRowIdx = detectHeaderRow(grid);
+      state.imp.mapping = {};
+      applyGridAndMapping(useSavedTemplate);
+    }
+
+    async function handlePdfOrImageAIExtract(file) {
+      if (state.demoMode) {
+        showToast("Sandbox Mode: Simulated PDF extraction (ai_verified remains FALSE until you verify Lock 2).", "info");
+        state.imp.rawGrid = [];
+        state.imp.quarantineRows = [];
+        state.imp.parsedRows = [
+          validateParsedRow({ id: "pdf_1", rawRowNum: 1, medicine_name: "Clavam 625 Tablet (10s)", batch_no: "CLV2608", expiry_raw: "08/2027", expiry_date: "2027-08-31", expiry_ambiguous: false, paid_qty: 10, free_qty: 1, mrp: 204, purchase_rate: 155, discount_pct: 2, gst_rate: 5, gst_raw: "5", rack_no: "", errors: [] }),
+        ];
+        state.imp.aiVerified = false;
+        document.getElementById("imp-file-status").textContent = `AI Extracted 1 item (Unverified — confirm count & total)`;
+        renderImportUI();
+        return;
+      }
+
+      try {
+        const { base64, mimeType } = await fileToBase64Resized(file);
+        const data = await callVerifyEdgeFunction({ mode: "extract_pdf", file_base64: base64, mime_type: mimeType });
+        const res = data.result;
+        const invEl = document.getElementById("imp-invoice-no");
+        const dtEl = document.getElementById("imp-purchase-date");
+        const cntEl = document.getElementById("imp-expected-count");
+        const totEl = document.getElementById("imp-expected-total");
+
+        if (res.invoice_number && !invEl.value.trim()) invEl.value = res.invoice_number;
+        if (res.purchase_date && (!dtEl.value || dtEl.value === todayISO())) dtEl.value = res.purchase_date;
+        if (res.expected_item_count && !cntEl.value.trim()) {
+          cntEl.value = res.expected_item_count;
+          state.imp.aiFilledCount = true;
+        }
+        if (res.expected_grand_total && !totEl.value.trim()) {
+          totEl.value = res.expected_grand_total;
+          state.imp.aiFilledTotal = true;
+        }
+
+        state.imp.workbook = null;
+        state.imp.sheetNames = [];
+        state.imp.activeSheet = "";
+        state.imp.rawGrid = [];
+        state.imp.quarantineRows = [];
+        state.imp.parsedRows = (res.items || []).map((it, idx) => {
+          const parsedExp = parsePharmaExpiryDetailed(it.expiry_raw);
+          return validateParsedRow({
+            id: "ai_" + idx,
+            rawRowNum: idx + 1,
+            medicine_name: it.medicine_name || "",
+            batch_no: (it.batch_no || "").toUpperCase(),
+            expiry_raw: it.expiry_raw || "",
+            expiry_date: parsedExp.iso,
+            expiry_ambiguous: parsedExp.ambiguous,
+            paid_qty: parseInt(it.paid_qty || 0, 10),
+            free_qty: parseInt(it.free_qty || 0, 10),
+            mrp: Number(it.mrp || 0),
+            purchase_rate: Number(it.purchase_rate || 0),
+            discount_pct: parseDiscountPct(it.discount_pct),
+            discount_raw: String(it.discount_pct ?? ""),
+            gst_rate: parseGstRate(it.gst_rate),
+            gst_raw: String(it.gst_rate ?? ""),
+            rack_no: "",
+            errors: [],
+          });
+        });
+        // Honest flag: extraction is NOT verification!
+        state.imp.aiVerified = false;
+        document.getElementById("imp-file-status").textContent = `Extracted ${state.imp.parsedRows.length} items — review below`;
+        showToast("Bill extracted! Check count and save.", "info");
+        renderImportUI();
+      } catch (err) {
+        showToast("PDF AI Extraction failed: " + err.message, "error");
+        document.getElementById("imp-file-status").textContent = "Extraction failed — tap to retry";
+      }
+    }
+
+    async function runGeminiAudit() {
+      if (!state.imp.rawGrid.length) {
+        showToast("AI Check compares CSV/Excel rows. For photos/PDFs, verify count and total against your paper bill.", "warning");
+        return;
+      }
+      const btn = document.getElementById("btn-ai-audit");
+      btn.disabled = true;
+      btn.textContent = "Checking...";
+      try {
+        if (state.demoMode) {
+          await new Promise(r => setTimeout(r, 400));
+          state.imp.aiAuditResult = { status: "PASS", summary: "Sandbox audit checked all rows.", quarantine_false_positives: [], issues: [] };
+          state.imp.aiVerified = true;
+          renderImportUI();
+          return;
+        }
+        const data = await callVerifyEdgeFunction({
+          mode: "audit_csv",
+          raw_rows: state.imp.rawGrid,
+          parsed_items: state.imp.parsedRows,
+          quarantine_rows: state.imp.quarantineRows,
+          expected_count: parseInt(document.getElementById("imp-expected-count").value || "0", 10) || null,
+          expected_total: parseFloat(document.getElementById("imp-expected-total").value || "0") || null,
+        });
+        state.imp.aiAuditResult = data.result;
+        state.imp.aiVerified = data.result?.status === "PASS";
+        showToast("Gemini AI audit complete.", state.imp.aiVerified ? "success" : "warning");
+        renderImportUI();
+      } catch (err) {
+        showToast("AI Audit error: " + err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i> AI Check`;
+        if (window.lucide) window.lucide.createIcons();
+      }
+    }
+
+    async function confirmAtomicImport() {
+      if (state.inFlightImport) return;
+      state.inFlightImport = true;
+      const btn = document.getElementById("btn-confirm-import");
+      btn.disabled = true;
+      try {
+        const distId = document.getElementById("imp-distributor").value;
+        const invNo = document.getElementById("imp-invoice-no").value.trim();
+        const purDate = document.getElementById("imp-purchase-date").value;
+        const expCount = parseInt(document.getElementById("imp-expected-count").value || "0", 10) || null;
+        const expTotalRaw = document.getElementById("imp-expected-total").value;
+        const expTotal = expTotalRaw !== "" ? parseFloat(expTotalRaw) : null;
+
+        const itemsPayload = state.imp.parsedRows.map(r => ({
+          medicine_name: r.medicine_name, batch_no: r.batch_no, expiry_date: r.expiry_date,
+          paid_qty: r.paid_qty, free_qty: r.free_qty, mrp: r.mrp, purchase_rate: r.purchase_rate,
+          discount_pct: r.discount_pct, gst_rate: r.gst_rate, rack_no: r.rack_no,
+        }));
+
+        if (state.demoMode) {
+          const newInvId = "inv_" + Date.now();
+          state.invoices.unshift({ id: newInvId, distributor_id: distId, invoice_number: invNo, purchase_date: purDate, expected_item_count: expCount, expected_grand_total: expTotal, file_sha256: state.imp.fileSha256, import_method: state.imp.importMethod, ai_verified: state.imp.aiVerified });
+          itemsPayload.forEach((it, idx) => state.lots.push({ id: "lot_" + Date.now() + "_" + idx, invoice_id: newInvId, ...it, qty_remaining: it.paid_qty + it.free_qty }));
+          resetImporter();
+          showToast(`Imported ${itemsPayload.length} medicines under #${invNo}`, "success");
+          renderAll();
+          return;
+        }
+
+        const { data, error } = await sb.rpc("import_purchase_invoice", {
+          p_distributor_id: distId, p_invoice_number: invNo, p_purchase_date: purDate,
+          p_expected_item_count: expCount, p_expected_grand_total: expTotal,
+          p_file_sha256: state.imp.fileSha256, p_source_filename: state.imp.sourceFilename,
+          p_import_method: state.imp.importMethod, p_ai_verified: state.imp.aiVerified,
+          p_notes: null, p_items: itemsPayload,
+        });
+        if (error) { showToast("Atomic Import Rejected: " + error.message, "error"); return; }
+        resetImporter();
+        showToast(`Saved ${data.items_imported} items under #${invNo}`, "success");
+        await reloadInvoicesAndLots();
+      } catch (err) {
+        showToast("Import failed: " + (err.message || err), "error");
+      } finally {
+        state.inFlightImport = false;
+        renderImportUI();
+      }
+    }
+
+    function resetImporter() {
+      state.imp = {
+        workbook: null, sheetNames: [], activeSheet: "",
+        rawGrid: [], headerRowIdx: 0, headers: [], mapping: {},
+        parsedRows: [], quarantineRows: [], fileSha256: null,
+        sourceFilename: "", importMethod: "csv_excel", aiVerified: false, aiAuditResult: null,
+        aiFilledCount: false, aiFilledTotal: false,
+      };
+      document.getElementById("imp-skip-total").checked = false;
+      document.getElementById("btn-apply-saved-template").classList.add("hidden");
+      document.getElementById("imp-invoice-no").value = "";
+      document.getElementById("imp-expected-count").value = "";
+      document.getElementById("imp-expected-total").value = "";
+      document.getElementById("imp-file-status").textContent = "";
+      document.getElementById("imp-file-input").value = "";
+      document.getElementById("imp-paste-area").value = "";
+      renderImportUI();
+    }
+
+    // Manual Invoice Entry (preserves 0% GST cleanly + double-click guard)
+    function addManualRow() {
+      state.manualRows.push({ id: "m_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), medicine_name: "", batch_no: "", expiry_raw: "", qty_raw: "10", purchase_rate: "", mrp: "", gst_rate: "5", rack_no: "" });
+      renderManualRows();
+    }
+
+    function renderManualRows() {
+      const tbody = document.getElementById("manual-rows-tbody");
+      tbody.innerHTML = state.manualRows.map(r => `
+        <tr>
+          <td class="p-2"><input data-m-id="${r.id}" data-f="medicine_name" value="${escapeHtml(r.medicine_name)}" placeholder="e.g. Dolo 650 Tab" class="w-44 rounded border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="p-2"><input data-m-id="${r.id}" data-f="batch_no" value="${escapeHtml(r.batch_no)}" placeholder="DL2401" class="w-24 rounded border border-slate-300 px-2 py-1 text-xs uppercase font-mono" /></td>
+          <td class="p-2"><input data-m-id="${r.id}" data-f="expiry_raw" value="${escapeHtml(r.expiry_raw)}" placeholder="05/2027" class="w-24 rounded border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="p-2"><input data-m-id="${r.id}" data-f="qty_raw" value="${escapeHtml(r.qty_raw)}" placeholder="10+1" class="w-20 rounded border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="p-2"><input data-m-id="${r.id}" data-f="purchase_rate" type="number" step="0.01" min="0" value="${escapeHtml(r.purchase_rate)}" placeholder="0.00" class="w-20 rounded border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="p-2"><input data-m-id="${r.id}" data-f="mrp" type="number" step="0.01" min="0" value="${escapeHtml(r.mrp || "")}" placeholder="0.00" class="w-20 rounded border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="p-2"><input data-m-id="${r.id}" data-f="gst_rate" type="text" value="${escapeHtml(r.gst_rate)}" placeholder="0 / 5 / 12" class="w-20 rounded border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="p-2"><input data-m-id="${r.id}" data-f="rack_no" value="${escapeHtml(r.rack_no)}" placeholder="A-1" class="w-16 rounded border border-slate-300 px-2 py-1 text-xs" /></td>
+          <td class="p-2 text-right"><button data-del-m="${r.id}" type="button" class="text-red-600 hover:underline text-xs font-semibold">Remove</button></td>
+        </tr>
+      `).join("");
+
+      tbody.querySelectorAll("[data-m-id]").forEach(inp => {
+        inp.addEventListener("input", () => {
+          const row = state.manualRows.find(x => x.id === inp.dataset.mId);
+          if (row) row[inp.dataset.f] = inp.value;
+        });
+      });
+      tbody.querySelectorAll("[data-del-m]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.manualRows = state.manualRows.filter(x => x.id !== btn.dataset.delM);
+          if (!state.manualRows.length) addManualRow();
+          else renderManualRows();
+        });
+      });
+    }
+
+    async function saveManualInvoice() {
+      if (state.inFlightManual) return;
+      const distId = document.getElementById("man-distributor").value;
+      const invNo = document.getElementById("man-invoice-no").value.trim();
+      const purDate = document.getElementById("man-purchase-date").value;
+      if (!distId || !invNo || !purDate) { showToast("Fill Distributor, Invoice Number, and Purchase Date.", "warning"); return; }
+
+      const items = [];
+      for (let i = 0; i < state.manualRows.length; i++) {
+        const r = state.manualRows[i];
+        const parsedExp = parsePharmaExpiryDetailed(r.expiry_raw);
+        const qty = parseQtyScheme(r.qty_raw, 0);
+        const { paid, free } = qty;
+        if (qty.paidInvalid || qty.paidNegative || qty.paidFractional || qty.freeInvalid || qty.freeNegative || qty.freeFractional) {
+          showToast(`Row #${i + 1}: Qty must be whole numbers, like 10 or 10+1.`, "error"); return;
+        }
+        const rate = parseFloat(r.purchase_rate || "0");
+        const mrp = r.mrp !== undefined && String(r.mrp).trim() !== "" ? parseFloat(r.mrp) : 0;
+        const gst = parseGstRate(r.gst_rate);
+        if (!r.medicine_name.trim() || !r.batch_no.trim() || !parsedExp.iso || parsedExp.ambiguous || (paid + free) <= 0) {
+          showToast(`Row #${i + 1}: check Medicine, Batch, Qty, and Expiry (use MM/YYYY).`, "error"); return;
+        }
+        if (paid > 0 && !(rate > 0)) { showToast(`Row #${i + 1}: Purchase Rate must be > 0 for paid items.`, "error"); return; }
+        if (!Number.isFinite(mrp) || mrp < 0) { showToast(`Row #${i + 1}: MRP cannot be negative.`, "error"); return; }
+        if (mrp > 0 && rate > mrp) { showToast(`Row #${i + 1}: Purchase Rate cannot exceed MRP.`, "error"); return; }
+        if (gst === null) { showToast(`Row #${i + 1}: GST% is invalid (use 0 for exempt, or 5, 12, 2.5+2.5).`, "error"); return; }
+
+        items.push({
+          medicine_name: r.medicine_name.trim(), batch_no: r.batch_no.trim().toUpperCase(),
+          expiry_date: parsedExp.iso, paid_qty: paid, free_qty: free, mrp,
+          purchase_rate: rate, discount_pct: 0, gst_rate: gst, rack_no: r.rack_no.trim(),
+        });
+      }
+
+      state.inFlightManual = true;
+      const btn = document.getElementById("btn-save-manual-invoice");
+      btn.disabled = true;
+      try {
+        if (state.demoMode) {
+          const newId = "inv_" + Date.now();
+          state.invoices.unshift({ id: newId, distributor_id: distId, invoice_number: invNo, purchase_date: purDate, import_method: "manual", ai_verified: false });
+          items.forEach((it, idx) => state.lots.push({ id: "lot_" + Date.now() + "_" + idx, invoice_id: newId, ...it, qty_remaining: it.paid_qty + it.free_qty }));
+          state.manualRows = []; addManualRow();
+          document.getElementById("man-invoice-no").value = "";
+          showToast(`Saved ${items.length} medicines under #${invNo}`, "success");
+          renderAll();
+          return;
+        }
+        const { error } = await sb.rpc("import_purchase_invoice", {
+          p_distributor_id: distId, p_invoice_number: invNo, p_purchase_date: purDate,
+          p_expected_item_count: items.length, p_expected_grand_total: null,
+          p_file_sha256: null, p_source_filename: null, p_import_method: "manual",
+          p_ai_verified: false, p_notes: null, p_items: items,
+        });
+        if (error) { showToast("Save failed: " + error.message, "error"); return; }
+        state.manualRows = []; addManualRow();
+        document.getElementById("man-invoice-no").value = "";
+        showToast(`Saved ${items.length} items under #${invNo}`, "success");
+        await reloadInvoicesAndLots();
+      } catch (err) {
+        showToast("Save failed: " + (err.message || err), "error");
+      } finally {
+        state.inFlightManual = false;
+        btn.disabled = false;
+      }
+    }
+
+    function renderInvoiceHistory() {
+      const tbody = document.getElementById("invoice-history-tbody");
+      if (!state.invoices.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-left sm:text-center text-slate-400">No bills yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = state.invoices.map(inv => {
+        const dist = getDistributorById(inv.distributor_id);
+        const lotCnt = state.lots.filter(l => l.invoice_id === inv.id).length;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-mono font-semibold text-slate-900">${escapeHtml(inv.invoice_number)}</td>
+            <td class="px-4 py-3 font-medium text-slate-800">${escapeHtml(dist.name)}</td>
+            <td class="px-4 py-3 text-slate-600">${escapeHtml(inv.purchase_date)}</td>
+            <td class="px-4 py-3">
+              <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px] uppercase">${escapeHtml(inv.import_method || "manual")}</span>
+              ${inv.ai_verified ? `<span class="ml-1 px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold text-[10px]">AI Audited</span>` : ""}
+            </td>
+            <td class="px-4 py-3 text-right font-semibold">${lotCnt}</td>
+            <td class="px-4 py-3 text-right">
+              <button data-undo-inv="${escapeHtml(inv.id)}" class="px-2.5 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-700 font-semibold text-[11px]">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("[data-undo-inv]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const ok = await askConfirm("Undo Purchase Invoice?", "This deletes this invoice and all its stock lots (blocked if any batch has a Return Challan).");
+          if (!ok) return;
+          const invId = btn.dataset.undoInv;
+          if (state.demoMode) {
+            const lotIds = state.lots.filter(l => l.invoice_id === invId).map(l => l.id);
+            const used = state.challans.some(c => (c.items || []).some(it => lotIds.includes(it.stock_lot_id)));
+            if (used) { showToast("Blocked: a batch in this invoice already has a Return Challan.", "error"); return; }
+            state.lots = state.lots.filter(l => l.invoice_id !== invId);
+            state.invoices = state.invoices.filter(i => i.id !== invId);
+            showToast("Invoice rolled back.", "success"); renderAll(); return;
+          }
+          const { error } = await sb.rpc("delete_purchase_invoice_safe", { p_invoice_id: invId });
+          if (error) { showToast(error.message, "error"); return; }
+          showToast("Bill deleted.", "success"); await reloadInvoicesAndLots();
+        });
+      });
+    }
+
+    // =========================================================================
+    // VIEW 4: RETURN BUILDER (Enforces Distributor return_window_days + Effective Cost)
+    // =========================================================================
+    // Keep selected return quantities within current stock
+    function pruneRetSelections() {
+      for (const [id, sel] of Object.entries(state.retSelections)) {
+        const lot = getLotById(id);
+        if (!lot || lot.qty_remaining <= 0) delete state.retSelections[id];
+        else if (sel.qty > lot.qty_remaining) sel.qty = lot.qty_remaining;
+      }
+    }
+
+    function renderReturnBuilder() {
+      pruneRetSelections();
+      const distId = document.getElementById("ret-distributor").value;
+      const horizonMode = document.getElementById("ret-horizon").value;
+      const tbody = document.getElementById("ret-lots-tbody");
+
+      if (!distId) {
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-left sm:text-center text-slate-400">Select a distributor to view items.</td></tr>`;
+        updateReturnSummary();
+        return;
+      }
+
+      const dist = getDistributorById(distId);
+      const distWin = Number(dist.return_window_days ?? 90);
+      const maxDays = horizonMode === "window" ? distWin : (horizonMode === "all" ? Infinity : parseInt(horizonMode, 10));
+
+      const eligible = state.lots.filter(l => {
+        if (l.qty_remaining <= 0) return false;
+        const inv = getInvoiceById(l.invoice_id);
+        if (inv.distributor_id !== distId) return false;
+        if (daysUntil(l.expiry_date) > maxDays) return false;
+        return true;
+      }).sort((a, b) => a.expiry_date.localeCompare(b.expiry_date));
+
+      if (!eligible.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-left sm:text-center text-slate-400">No active lots within ${horizonMode === "window" ? `${escapeHtml(dist.name)}'s ${Number(distWin)}-day return window` : "this filter"}.</td></tr>`;
+        updateReturnSummary();
+        return;
+      }
+
+      tbody.innerHTML = eligible.map(l => {
+        const inv = getInvoiceById(l.invoice_id);
+        const sel = state.retSelections[l.id];
+        const qtyVal = sel ? sel.qty : l.qty_remaining;
+        const dLeft = daysUntil(l.expiry_date);
+        const inWin = dLeft <= distWin;
+        const defaultReason = dLeft < 0 ? "expired" : "near_expiry";
+        const reasonVal = sel ? sel.reason : defaultReason;
+        const lineVal = calcEffectiveStockValue(qtyVal, l.paid_qty, l.free_qty, l.purchase_rate, l.discount_pct, l.gst_rate);
+        return `
+          <tr class="${sel ? "bg-teal-50/50" : "hover:bg-slate-50"}">
+            <td class="px-3 py-2.5"><input data-ret-chk="${escapeHtml(l.id)}" type="checkbox" ${sel ? "checked" : ""} class="rounded" /></td>
+            <td class="px-3 py-2.5">
+              <div class="font-semibold text-slate-900">${escapeHtml(l.medicine_name)}</div>
+              <div class="text-[11px] font-mono text-slate-500">Batch: ${escapeHtml(l.batch_no)}</div>
+            </td>
+            <td class="px-3 py-2.5">
+              <div class="font-mono text-slate-800">${escapeHtml(inv.invoice_number)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(inv.purchase_date)}</div>
+            </td>
+            <td class="px-3 py-2.5">
+              <div>${expiryBadge(l.expiry_date)}</div>
+              <div class="text-[10px] mt-0.5 ${inWin ? "text-teal-700 font-semibold" : "text-amber-700 font-semibold"}">${inWin ? `Within ${distWin}d window` : `Outside ${distWin}d window`}</div>
+            </td>
+            <td class="px-3 py-2.5 text-right font-semibold">${Number(l.qty_remaining || 0)}</td>
+            <td class="px-3 py-2.5">
+              <input data-ret-qty="${escapeHtml(l.id)}" type="number" min="1" max="${Number(l.qty_remaining || 0)}" value="${Number(qtyVal || 1)}" class="w-16 rounded border border-slate-300 px-2 py-1 text-xs bg-white" />
+            </td>
+            <td class="px-3 py-2.5">
+              <select data-ret-reason="${escapeHtml(l.id)}" class="rounded border border-slate-300 px-2 py-1 text-xs bg-white">
+                <option value="expired" ${reasonVal === "expired" ? "selected" : ""}>Expired</option>
+                <option value="near_expiry" ${reasonVal === "near_expiry" ? "selected" : ""}>Near Expiry</option>
+                <option value="damaged" ${reasonVal === "damaged" ? "selected" : ""}>Damaged / Breakage</option>
+              </select>
+            </td>
+            <td class="px-3 py-2.5 text-right font-semibold text-slate-800">${fmtINR(lineVal)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("[data-ret-chk]").forEach(chk => {
+        chk.addEventListener("change", () => {
+          const id = chk.dataset.retChk;
+          if (chk.checked) {
+            const qty = parseInt(tbody.querySelector(`[data-ret-qty="${id}"]`).value || "1", 10);
+            const reason = tbody.querySelector(`[data-ret-reason="${id}"]`).value;
+            state.retSelections[id] = { qty, reason };
+          } else {
+            delete state.retSelections[id];
+          }
+          updateReturnSummary();
+        });
+      });
+
+      tbody.querySelectorAll("[data-ret-qty]").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const id = inp.dataset.retQty;
+          const lot = getLotById(id);
+          const v = Math.max(1, Math.min(lot.qty_remaining, parseInt(inp.value || "1", 10)));
+          inp.value = v;
+          if (state.retSelections[id]) state.retSelections[id].qty = v;
+          renderReturnBuilder();
+        });
+      });
+
+      tbody.querySelectorAll("[data-ret-reason]").forEach(sel => {
+        sel.addEventListener("change", () => {
+          const id = sel.dataset.retReason;
+          if (state.retSelections[id]) state.retSelections[id].reason = sel.value;
+        });
+      });
+
+      updateReturnSummary();
+    }
+
+    function updateReturnSummary() {
+      const distId = document.getElementById("ret-distributor").value;
+      const entries = Object.entries(state.retSelections).filter(([id]) => {
+        const l = getLotById(id);
+        return l && getInvoiceById(l.invoice_id).distributor_id === distId;
+      });
+      const totalVal = entries.reduce((s, [id, sel]) => {
+        const l = getLotById(id);
+        return s + calcEffectiveStockValue(sel.qty, l.paid_qty, l.free_qty, l.purchase_rate, l.discount_pct, l.gst_rate);
+      }, 0);
+      // Unicode bullet • (never literal &bull; in textContent!)
+      document.getElementById("ret-summary-text").textContent = entries.length
+        ? `${entries.length} lot(s) selected \u2022 Effective Return Claim: ${fmtINR(totalVal)}`
+        : "Select items to return";
+      document.getElementById("btn-generate-challan").disabled = state.inFlightChallan || entries.length === 0;
+    }
+
+    async function generateReturnChallan() {
+      if (state.inFlightChallan) return;
+      pruneRetSelections();
+      const distId = document.getElementById("ret-distributor").value;
+      const retType = document.getElementById("ret-type").value;
+      const retDate = document.getElementById("ret-date").value || todayISO();
+      const notes = document.getElementById("ret-notes").value.trim();
+      const disposalNotes = document.getElementById("ret-disposal-notes").value.trim();
+
+      const items = Object.entries(state.retSelections)
+        .filter(([id]) => {
+          const l = getLotById(id);
+          return l && getInvoiceById(l.invoice_id).distributor_id === distId;
+        })
+        .map(([id, sel]) => ({ stock_lot_id: id, qty_returned: sel.qty, reason: sel.reason }));
+      if (!items.length) return;
+
+      state.inFlightChallan = true;
+      document.getElementById("btn-generate-challan").disabled = true;
+      try {
+        if (state.demoMode) {
+          const num = "EXP-" + new Date().getFullYear() + "-" + String(state.challans.length + 1).padStart(4, "0");
+          const chItems = items.map((it, idx) => {
+            const lot = getLotById(it.stock_lot_id);
+            lot.qty_remaining -= it.qty_returned;
+            const eff = effectiveUnitRate(lot.paid_qty, lot.free_qty, lot.purchase_rate);
+            return {
+              id: "ci_" + Date.now() + "_" + idx, ...it,
+              unit_rate: Number(eff.toFixed(4)), discount_pct: lot.discount_pct, gst_rate: lot.gst_rate,
+              line_value: calcEffectiveStockValue(it.qty_returned, lot.paid_qty, lot.free_qty, lot.purchase_rate, lot.discount_pct, lot.gst_rate),
+            };
+          });
+          const newChallan = { id: "ch_" + Date.now(), challan_number: num, distributor_id: distId, return_date: retDate, return_type: retType, status: retType === "destroyed" ? "refused" : "sent", notes, disposal_notes: disposalNotes, items: chItems };
+          state.challans.unshift(newChallan);
+          state.retSelections = {};
+          showToast(`Created Return Challan ${num}`, "success");
+          renderAll();
+          openChallanPrintModal(newChallan.id);
+          return;
+        }
+
+        const { data, error } = await sb.rpc("create_return_challan", {
+          p_distributor_id: distId, p_return_date: retDate, p_return_type: retType,
+          p_notes: notes, p_disposal_notes: disposalNotes, p_items: items,
+        });
+        if (error) { showToast("Challan creation failed: " + error.message, "error"); return; }
+        state.retSelections = {};
+        showToast(`Created Challan ${data.challan_number}`, "success");
+        await Promise.all([reloadInvoicesAndLots(), reloadChallansOnly()]);
+        openChallanPrintModal(data.challan_id);
+      } catch (err) {
+        showToast("Challan creation failed: " + (err.message || err), "error");
+      } finally {
+        state.inFlightChallan = false;
+        updateReturnSummary();
+      }
+    }
+
+    // =========================================================================
+    // VIEW 5: CHALLANS & PRINTABLE A4 CHALLAN
+    // =========================================================================
+    function renderChallansTable() {
+      const tbody = document.getElementById("challans-tbody");
+      if (!state.challans.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-left sm:text-center text-slate-400">No challans yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = state.challans.map(c => {
+        const dist = getDistributorById(c.distributor_id);
+        const totalVal = (c.items || []).reduce((s, it) => s + Number(it.line_value || 0), 0);
+        const ageDays = -daysUntil(c.return_date);
+        const isOverdue = c.status === "sent" && ageDays > 60;
+
+        let statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">Sent (${ageDays}d ago)</span>`;
+        if (isOverdue) statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-800">Overdue (${ageDays}d)</span>`;
+        let shortBadge = "";
+        if (c.status === "settled") {
+          statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">Settled • ${escapeHtml(c.credit_note_number || "")}</span>`;
+          const diff = totalVal - Number(c.credit_note_amount || 0);
+          if (diff > 1) {
+            shortBadge = `<div class="mt-0.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-900">Short by ${fmtINR(diff)}</span></div>`;
+          }
+        }
+        if (c.status === "refused") statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700">Destroyed / Refused</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-mono font-bold text-slate-900">${escapeHtml(c.challan_number)}</td>
+            <td class="px-4 py-3 font-medium text-slate-800">${escapeHtml(dist.name)}</td>
+            <td class="px-4 py-3 text-slate-600">${escapeHtml(c.return_date)}</td>
+            <td class="px-4 py-3">
+              <div class="capitalize font-medium text-slate-800">${escapeHtml((c.return_type || "").replace("_", " "))}</div>
+              <div class="text-[11px] text-slate-500">${(c.items || []).length} batch(es)</div>
+            </td>
+            <td class="px-4 py-3 text-right font-semibold">${fmtINR(totalVal)}</td>
+            <td class="px-4 py-3">
+              ${statusBadge}
+              ${shortBadge}
+              ${c.credit_note_amount !== null && c.credit_note_amount !== undefined ? `<div class="text-[11px] text-emerald-700 mt-0.5">CN: ${fmtINR(c.credit_note_amount)} (${escapeHtml(c.credit_note_date || "")})</div>` : ""}
+            </td>
+            <td class="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+              <button data-print-ch="${escapeHtml(c.id)}" class="px-2.5 py-1 rounded-md border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-[11px]">Print A4</button>
+              ${c.status === "sent" ? `<button data-settle-ch="${escapeHtml(c.id)}" data-claim-val="${totalVal}" class="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-[11px]">Settle CN</button>` : ""}
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("[data-print-ch]").forEach(btn => btn.addEventListener("click", () => openChallanPrintModal(btn.dataset.printCh)));
+      tbody.querySelectorAll("[data-settle-ch]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const claim = Number(btn.dataset.claimVal || 0);
+          document.getElementById("settle-challan-id").value = btn.dataset.settleCh;
+          document.getElementById("settle-claim-val").value = claim.toFixed(2);
+          document.getElementById("settle-claim-display").textContent = fmtINR(claim);
+          document.getElementById("settle-cn-date").value = todayISO();
+          document.getElementById("settle-cn-amount").value = claim.toFixed(2);
+          document.getElementById("settle-cn-number").value = "";
+          document.getElementById("settle-short-reason").value = "";
+          updateSettleDiffUI();
+          document.getElementById("settle-modal").classList.remove("hidden");
+        });
+      });
+    }
+
+    function openChallanPrintModal(challanId) {
+      const ch = state.challans.find(c => c.id === challanId);
+      if (!ch) return;
+      const dist = getDistributorById(ch.distributor_id);
+      const totalVal = (ch.items || []).reduce((s, it) => s + Number(it.line_value || 0), 0);
+
+      const rowsHtml = (ch.items || []).map((it, idx) => {
+        const lot = getLotById(it.stock_lot_id);
+        const inv = lot ? getInvoiceById(lot.invoice_id) : { invoice_number: "—", purchase_date: "—" };
+        return `
+          <tr class="border-b border-slate-200">
+            <td class="py-2 px-2 text-center">${idx + 1}</td>
+            <td class="py-2 px-2 font-semibold">${escapeHtml(lot?.medicine_name || "Medicine")}</td>
+            <td class="py-2 px-2 font-mono">${escapeHtml(lot?.batch_no || "—")}</td>
+            <td class="py-2 px-2">${lot ? fmtExpiryMMYYYY(lot.expiry_date) : "—"}</td>
+            <td class="py-2 px-2 font-mono">${escapeHtml(inv.invoice_number)}<br/><span class="text-[10px] text-slate-500">${escapeHtml(inv.purchase_date)}</span></td>
+            <td class="py-2 px-2 text-right font-semibold">${it.qty_returned}</td>
+            <td class="py-2 px-2 text-right">${fmtINR(it.unit_rate)}</td>
+            <td class="py-2 px-2 text-right">${it.gst_rate}%</td>
+            <td class="py-2 px-2 text-right font-semibold">${fmtINR(it.line_value)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("print-challan-area").innerHTML = `
+        <div class="flex justify-between items-start border-b-2 border-slate-900 pb-4 mb-5">
+          <div>
+            <h1 class="text-xl font-bold uppercase tracking-tight">${escapeHtml(SHOP_NAME)}</h1>
+            <p class="text-xs text-slate-600 mt-0.5">Expiry / Breakage Return Delivery Challan (CBIC Circular No. 72/46/2018-GST)</p>
+          </div>
+          <div class="text-right text-xs">
+            <div class="font-bold text-sm font-mono">${escapeHtml(ch.challan_number)}</div>
+            <div>Date: <strong>${escapeHtml(ch.return_date)}</strong></div>
+            <div>Route: <strong class="capitalize">${escapeHtml((ch.return_type || "").replace("_", " "))}</strong></div>
+          </div>
+        </div>
+        <div class="mb-5 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs grid grid-cols-2 gap-4">
+          <div>
+            <div class="text-[10px] font-bold uppercase text-slate-500">To Distributor / Stockist</div>
+            <div class="font-bold text-sm text-slate-900 mt-0.5">${escapeHtml(dist.name)}</div>
+            ${dist.gstin ? `<div>GSTIN: <span class="font-mono">${escapeHtml(dist.gstin)}</span></div>` : ""}
+            ${dist.phone ? `<div>Phone: ${escapeHtml(dist.phone)}</div>` : ""}
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] font-bold uppercase text-slate-500">Remarks</div>
+            <div class="mt-0.5">${escapeHtml(ch.notes || "Please issue Credit Note against original invoices listed below.")}</div>
+            ${ch.disposal_notes ? `<div class="mt-1 text-red-700">Disposal Record: ${escapeHtml(ch.disposal_notes)}</div>` : ""}
+          </div>
+        </div>
+        <table class="w-full text-left text-xs border-collapse border border-slate-300">
+          <thead class="bg-slate-100 border-b border-slate-300">
+            <tr>
+              <th class="py-2 px-2 text-center">#</th>
+              <th class="py-2 px-2">Medicine Name</th>
+              <th class="py-2 px-2">Batch No</th>
+              <th class="py-2 px-2">Expiry</th>
+              <th class="py-2 px-2">Orig. Invoice &amp; Date</th>
+              <th class="py-2 px-2 text-right">Qty</th>
+              <th class="py-2 px-2 text-right">Eff. Rate</th>
+              <th class="py-2 px-2 text-right">GST</th>
+              <th class="py-2 px-2 text-right">Value</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+          <tfoot>
+            <tr class="bg-slate-50 font-bold">
+              <td colspan="8" class="py-2.5 px-2 text-right uppercase">Total Effective Return Claim (incl. GST)</td>
+              <td class="py-2.5 px-2 text-right text-sm">${fmtINR(totalVal)}</td>
+            </tr>
+          </tfoot>
+        </table>
+        <div class="grid grid-cols-2 gap-8 mt-14 pt-6 text-xs">
+          <div><div class="border-t border-slate-400 pt-1.5 w-52">Authorized Signatory (Pharmacy)</div></div>
+          <div class="text-right"><div class="border-t border-slate-400 pt-1.5 w-56 ml-auto">Receiver's Signature &amp; Stamp (Distributor)</div></div>
+        </div>
+      `;
+      document.getElementById("challan-print-modal").classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // VIEW 6: DISTRIBUTORS & WEEKLY JSON BACKUP
+    // =========================================================================
+    function updateSettleDiffUI() {
+      const claim = parseFloat(document.getElementById("settle-claim-val").value || "0") || 0;
+      const settled = parseFloat(document.getElementById("settle-cn-amount").value || "0") || 0;
+      const diff = Number((settled - claim).toFixed(2));
+      const box = document.getElementById("settle-diff-box");
+      const reasonWrap = document.getElementById("settle-short-reason-wrap");
+      if (diff < -1) {
+        box.className = "px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-900";
+        box.textContent = `Short credit of ${fmtINR(Math.abs(diff))} vs claimed amount`;
+        box.classList.remove("hidden");
+        reasonWrap.classList.remove("hidden");
+      } else if (diff > 1) {
+        box.className = "px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-900";
+        box.textContent = `Excess credit of ${fmtINR(diff)} vs claimed amount`;
+        box.classList.remove("hidden");
+        reasonWrap.classList.add("hidden");
+      } else {
+        box.classList.add("hidden");
+        reasonWrap.classList.add("hidden");
+      }
+    }
+
+    function resetDistForm() {
+      document.getElementById("dist-form").reset();
+      document.getElementById("dist-edit-id").value = "";
+      document.getElementById("dist-window").value = "90";
+      document.getElementById("dist-form-title").textContent = "Add Distributor";
+      document.getElementById("dist-submit-btn").textContent = "Save Distributor";
+      document.getElementById("btn-cancel-dist-edit").classList.add("hidden");
+    }
+
+    function renderDistributorsTable() {
+      const tbody = document.getElementById("dist-table-body");
+      if (!state.distributors.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-8 text-left sm:text-center text-slate-400">No distributors yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = state.distributors.map(d => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3">
+            <div class="font-semibold text-slate-900">${escapeHtml(d.name)}</div>
+            <div class="text-[11px] text-slate-500">${escapeHtml(d.notes || "")}</div>
+          </td>
+          <td class="px-4 py-3">
+            <div>${escapeHtml(d.phone || "—")}</div>
+            <div class="font-mono text-[11px] text-slate-500">${escapeHtml(d.gstin || "")}</div>
+          </td>
+          <td class="px-4 py-3 font-medium">${d.return_window_days} days</td>
+          <td class="px-4 py-3">
+            ${d.csv_mapping_json
+              ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">Saved</span>`
+              : `<span class="text-slate-400 text-[11px]">Auto</span>`}
+          </td>
+          <td class="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+            <button data-edit-dist="${escapeHtml(d.id)}" type="button" class="px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold text-[11px]">Edit</button>
+            <button data-del-dist="${escapeHtml(d.id)}" type="button" class="px-2 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-700 font-semibold text-[11px]">Delete</button>
+          </td>
+        </tr>
+      `).join("");
+
+      tbody.querySelectorAll("[data-edit-dist]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const d = state.distributors.find(x => x.id === btn.dataset.editDist);
+          if (!d) return;
+          document.getElementById("dist-edit-id").value = d.id;
+          document.getElementById("dist-name").value = d.name || "";
+          document.getElementById("dist-phone").value = d.phone || "";
+          document.getElementById("dist-gstin").value = d.gstin || "";
+          document.getElementById("dist-window").value = String(d.return_window_days ?? 90);
+          document.getElementById("dist-notes").value = d.notes || "";
+          document.getElementById("dist-form-title").textContent = "Edit Distributor";
+          document.getElementById("dist-submit-btn").textContent = "Update Distributor";
+          document.getElementById("btn-cancel-dist-edit").classList.remove("hidden");
+          document.getElementById("dist-name").focus();
+        });
+      });
+
+      tbody.querySelectorAll("[data-del-dist]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const d = state.distributors.find(x => x.id === btn.dataset.delDist);
+          if (!d) return;
+          const ok = await askConfirm("Delete Distributor?", `Delete "${d.name}"? This is blocked if any bills or challans belong to this vendor.`);
+          if (!ok) return;
+          if (state.demoMode) {
+            const used = state.invoices.some(i => i.distributor_id === d.id) || state.challans.some(c => c.distributor_id === d.id);
+            if (used) { showToast("Cannot delete: this vendor has saved bills or challans.", "error"); return; }
+            state.distributors = state.distributors.filter(x => x.id !== d.id);
+            if (document.getElementById("dist-edit-id").value === d.id) resetDistForm();
+            showToast(`Deleted ${d.name}`, "success");
+            populateDistributorDropdowns();
+            renderDistributorsTable();
+            return;
+          }
+          const { error } = await sb.from("distributors").delete().eq("id", d.id);
+          if (error) {
+            const msg = /foreign key|violates/i.test(error.message)
+              ? "Cannot delete: this vendor has saved bills or challans."
+              : error.message;
+            showToast(msg, "error");
+            return;
+          }
+          if (document.getElementById("dist-edit-id").value === d.id) resetDistForm();
+          showToast(`Deleted ${d.name}`, "success");
+          await reloadDistributors();
+        });
+      });
+    }
+
+    async function restoreBackupJSON(file) {
+      const statusEl = document.getElementById("backup-restore-status");
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!Array.isArray(parsed.distributors) || !Array.isArray(parsed.purchase_invoices) || !Array.isArray(parsed.stock_lots)) {
+          throw new Error("Invalid PharmaGuard backup file.");
+        }
+        if (parsed.schema_version && parsed.schema_version > 2) {
+          throw new Error(`Unsupported backup schema version (${parsed.schema_version}).`);
+        }
+        const challansList = Array.isArray(parsed.return_challans) ? parsed.return_challans : [];
+        const ok = await askConfirm(
+          "Restore Backup?",
+          `Found ${parsed.distributors.length} vendor(s), ${parsed.purchase_invoices.length} bill(s), ${parsed.stock_lots.length} lot(s), and ${challansList.length} challan(s). Missing records will be restored transactionally with exact remaining stock.`
+        );
+        if (!ok) return;
+
+        if (state.demoMode) {
+          // Non-destructive merge in Preview Mode
+          const distMap = new Map(state.distributors.map(d => [d.name.trim().toLowerCase(), d.id]));
+          const oldToNewDist = {};
+          for (const d of parsed.distributors) {
+            const key = String(d.name || "").trim().toLowerCase();
+            if (!key) continue;
+            if (distMap.has(key)) { oldToNewDist[d.id] = distMap.get(key); }
+            else {
+              const newId = d.id || ("d_" + Math.random().toString(36).slice(2, 8));
+              state.distributors.push({ ...d, id: newId });
+              distMap.set(key, newId);
+              oldToNewDist[d.id] = newId;
+            }
+          }
+          const invKeys = new Set(state.invoices.map(i => `${i.distributor_id}::${i.invoice_number.toLowerCase()}`));
+          const oldToNewLot = {};
+          let addedBills = 0;
+          for (const inv of parsed.purchase_invoices) {
+            const mappedDist = oldToNewDist[inv.distributor_id] || inv.distributor_id;
+            const k = `${mappedDist}::${String(inv.invoice_number || "").toLowerCase()}`;
+            if (invKeys.has(k)) continue;
+            invKeys.add(k);
+            const newInvId = inv.id || ("inv_" + Math.random().toString(36).slice(2, 8));
+            state.invoices.unshift({ ...inv, id: newInvId, distributor_id: mappedDist });
+            addedBills++;
+            parsed.stock_lots.filter(l => l.invoice_id === inv.id).forEach(l => {
+              const newLotId = l.id || ("lot_" + Math.random().toString(36).slice(2, 8));
+              oldToNewLot[l.id] = newLotId;
+              state.lots.push({ ...l, id: newLotId, invoice_id: newInvId });
+            });
+          }
+          const chNums = new Set(state.challans.map(c => c.challan_number));
+          for (const ch of challansList) {
+            if (chNums.has(ch.challan_number)) continue;
+            chNums.add(ch.challan_number);
+            const mappedDist = oldToNewDist[ch.distributor_id] || ch.distributor_id;
+            const mappedItems = (ch.items || []).map(it => ({ ...it, stock_lot_id: oldToNewLot[it.stock_lot_id] || it.stock_lot_id }));
+            state.challans.unshift({ ...ch, distributor_id: mappedDist, items: mappedItems });
+          }
+          rebuildIndexes();
+          statusEl.textContent = `Merged ${addedBills} new bill(s) in Preview Mode.`;
+          showToast(`Merged ${addedBills} bill(s) cleanly!`, "success");
+          renderAll();
+          return;
+        }
+
+        statusEl.textContent = "Running transactional cloud restore...";
+        const { data, error } = await sb.rpc("restore_backup", { p_backup: parsed });
+        if (error) {
+          if (/restore_backup/i.test(error.message) && /does not exist|not find/i.test(error.message)) {
+            throw new Error("Install the restore_backup function from the latest schema.sql in Supabase SQL Editor first so restore is 100% atomic and preserves remaining stock & challans.");
+          }
+          throw error;
+        }
+        statusEl.textContent = `Restored ${data.bills_restored} bill(s), ${data.lots_restored} lot(s), and ${data.challans_restored} challan(s).`;
+        showToast("Full backup restored transactionally!", "success");
+        await loadAllData();
+      } catch (err) {
+        statusEl.textContent = "Restore failed: " + (err.message || err);
+        showToast("Restore failed: " + (err.message || err), "error");
+      }
+    }
+
+    function exportFullBackupJSON() {
+      const backup = {
+        schema_version: 2,
+        exported_at: new Date().toISOString(),
+        shop_name: SHOP_NAME,
+        distributors: state.distributors,
+        purchase_invoices: state.invoices,
+        stock_lots: state.lots,
+        return_challans: state.challans,
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `pharmaguard_backup_${todayISO()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Downloaded full JSON backup (v2).", "success");
+    }
+
+    // =========================================================================
+    // EVENT WIRING & SAFE BOOT (ZERO SILENT DEMO FALLBACK)
+    // =========================================================================
+    function wireEvents() {
+      document.getElementById("btn-retry-boot").addEventListener("click", () => window.location.reload());
+      document.getElementById("btn-export-backup").addEventListener("click", () => {
+        document.getElementById("backup-restore-status").textContent = "";
+        document.getElementById("backup-modal").classList.remove("hidden");
+        if (window.lucide) window.lucide.createIcons();
+      });
+      document.getElementById("close-backup-modal").addEventListener("click", () => document.getElementById("backup-modal").classList.add("hidden"));
+      document.getElementById("btn-download-backup-now").addEventListener("click", exportFullBackupJSON);
+      document.getElementById("backup-restore-input").addEventListener("change", (e) => {
+        const f = e.target.files[0];
+        e.target.value = "";
+        restoreBackupJSON(f);
+      });
+
+      document.querySelectorAll(".nav-btn, .bnav-btn").forEach(btn => btn.addEventListener("click", () => switchView(btn.dataset.nav)));
+      document.getElementById("dash-quick-import").addEventListener("click", () => switchView("import"));
+      document.getElementById("dash-quick-return").addEventListener("click", () => switchView("returns"));
+      document.getElementById("dash-view-all-stock").addEventListener("click", () => switchView("stock"));
+      document.getElementById("btn-load-more-dash").addEventListener("click", () => {
+        state.dashLimit += 50;
+        renderDashboard();
+      });
+      document.getElementById("dashboard-queue-body").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-return-dist]");
+        if (!btn) return;
+        document.getElementById("ret-distributor").value = btn.dataset.returnDist;
+        switchView("returns");
+      });
+
+      // Global Escape key + backdrop click to close modals
+      const modalIds = ["confirm-modal", "settle-modal", "backup-modal", "challan-print-modal"];
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        const confirmM = document.getElementById("confirm-modal");
+        if (!confirmM.classList.contains("hidden")) {
+          document.getElementById("confirm-cancel-btn").click();
+          return;
+        }
+        modalIds.slice(1).forEach(id => document.getElementById(id).classList.add("hidden"));
+      });
+      modalIds.forEach(id => {
+        const el = document.getElementById(id);
+        el.addEventListener("click", (e) => {
+          if (e.target !== el) return;
+          if (id === "confirm-modal") document.getElementById("confirm-cancel-btn").click();
+          else el.classList.add("hidden");
+        });
+      });
+
+      document.getElementById("btn-enter-demo").addEventListener("click", () => {
+        state.demoMode = true;
+        document.getElementById("auth-screen").classList.add("hidden");
+        document.getElementById("app-shell").classList.remove("hidden");
+        document.getElementById("demo-banner").classList.remove("hidden");
+        document.getElementById("mode-badge").textContent = "Preview";
+        loadAllData();
+      });
+
+      document.getElementById("btn-switch-login").addEventListener("click", () => {
+        state.demoMode = false;
+        document.getElementById("app-shell").classList.add("hidden");
+        document.getElementById("auth-screen").classList.remove("hidden");
+      });
+
+      document.getElementById("login-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!sb) { showToast("Configure SUPABASE_URL & SUPABASE_ANON_KEY in index.html first.", "error"); return; }
+        const btn = document.getElementById("login-submit-btn");
+        btn.disabled = true;
+        btn.textContent = "Signing in...";
+        try {
+          const email = document.getElementById("login-email").value.trim();
+          const password = document.getElementById("login-password").value;
+          const { data, error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) { showToast("Login failed: " + error.message, "error"); return; }
+          state.demoMode = false;
+          state.user = data.user;
+          document.getElementById("auth-screen").classList.add("hidden");
+          document.getElementById("app-shell").classList.remove("hidden");
+          document.getElementById("demo-banner").classList.add("hidden");
+          document.getElementById("mode-badge").textContent = "Online";
+          await loadAllData();
+        } catch (err) {
+          showToast("Network error during login: " + (err.message || err), "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Sign In";
+        }
+      });
+
+      document.getElementById("btn-signout").addEventListener("click", async () => {
+        try {
+          if (sb && !state.demoMode) await sb.auth.signOut();
+        } catch (err) {
+          showToast("Sign-out warning: " + (err.message || err), "warning");
+        } finally {
+          state.demoMode = false;
+          clearSensitiveState();
+          document.getElementById("app-shell").classList.add("hidden");
+          document.getElementById("auth-screen").classList.remove("hidden");
+        }
+      });
+
+      let searchTimer = null;
+      document.getElementById("stock-search-input").addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => { state.stockLimit = 50; renderStockTable(); }, 200);
+      });
+      ["stock-status-filter", "stock-dist-filter"].forEach(id => {
+        document.getElementById(id).addEventListener("change", () => { state.stockLimit = 50; renderStockTable(); });
+      });
+      document.getElementById("btn-load-more-stock").addEventListener("click", () => {
+        state.stockLimit += 50;
+        renderStockTable();
+      });
+
+      const setImportSubtab = (tab) => {
+        ["bulk", "manual", "history"].forEach(t => {
+          document.getElementById("import-panel-" + t).classList.toggle("hidden", t !== tab);
+          const b = document.getElementById("subtab-" + t);
+          b.classList.toggle("bg-teal-700", t === tab);
+          b.classList.toggle("text-white", t === tab);
+          b.classList.toggle("text-slate-600", t !== tab);
+        });
+      };
+      document.getElementById("subtab-bulk").addEventListener("click", () => setImportSubtab("bulk"));
+      document.getElementById("subtab-manual").addEventListener("click", () => setImportSubtab("manual"));
+      document.getElementById("subtab-history").addEventListener("click", () => setImportSubtab("history"));
+
+      document.getElementById("imp-file-input").addEventListener("change", (e) => handleFileUpload(e.target.files[0]));
+      document.getElementById("btn-parse-paste").addEventListener("click", () => {
+        const text = document.getElementById("imp-paste-area").value.trim();
+        if (!text) { showToast("Paste some rows first.", "warning"); return; }
+        const sep = text.includes("\t") ? "\t" : ",";
+        const grid = text.split(/\r?\n/).map(line => parseDelimitedLine(line, sep));
+        state.imp.workbook = null;
+        state.imp.sheetNames = [];
+        state.imp.activeSheet = "";
+        state.imp.rawGrid = grid;
+        state.imp.headerRowIdx = detectHeaderRow(grid);
+        state.imp.mapping = {};
+        state.imp.importMethod = "paste";
+        state.imp.fileSha256 = null;
+        applyGridAndMapping(true);
+      });
+
+      document.getElementById("imp-sheet-select").addEventListener("change", (e) => {
+        state.imp.activeSheet = e.target.value;
+        loadActiveExcelSheet(true);
+      });
+
+      document.getElementById("imp-header-row-num").addEventListener("change", (e) => {
+        state.imp.headerRowIdx = Math.max(0, (parseInt(e.target.value, 10) || 1) - 1);
+        state.imp.mapping = {};
+        applyGridAndMapping(false);
+      });
+
+      document.getElementById("imp-skip-total").addEventListener("change", () => renderImportUI());
+
+      document.getElementById("btn-apply-saved-template").addEventListener("click", () => {
+        if (!state.imp.rawGrid.length) return;
+        state.imp.mapping = {};
+        applyGridAndMapping(true);
+        document.getElementById("btn-apply-saved-template").classList.add("hidden");
+      });
+
+      ["imp-distributor", "imp-invoice-no", "imp-purchase-date", "imp-expected-count", "imp-expected-total"].forEach(id => {
+        const handler = () => {
+          if (id === "imp-expected-count") state.imp.aiFilledCount = false;
+          if (id === "imp-expected-total") state.imp.aiFilledTotal = false;
+          if (id === "imp-distributor") {
+            const dist = getDistributorById(document.getElementById("imp-distributor").value);
+            const showApply = Boolean(dist?.csv_mapping_json && state.imp.rawGrid.length);
+            document.getElementById("btn-apply-saved-template").classList.toggle("hidden", !showApply);
+          }
+          renderImportUI();
+        };
+        document.getElementById(id).addEventListener("input", handler);
+        document.getElementById(id).addEventListener("change", handler);
+      });
+
+      document.getElementById("btn-save-mapping-template").addEventListener("click", async () => {
+        const distId = document.getElementById("imp-distributor").value;
+        if (!distId) { showToast("Select a distributor first.", "warning"); return; }
+        const template = {};
+        for (const f of MAP_FIELDS) {
+          const idx = state.imp.mapping[f.key];
+          if (idx >= 0 && state.imp.headers[idx]) template[f.key] = state.imp.headers[idx];
+        }
+        const dist = getDistributorById(distId);
+        if (state.demoMode) { dist.csv_mapping_json = template; showToast(`Saved CSV template for ${dist.name}`, "success"); renderDistributorsTable(); return; }
+        const { error } = await sb.from("distributors").update({ csv_mapping_json: template }).eq("id", distId);
+        if (error) { showToast("Template save failed: " + error.message, "error"); return; }
+        dist.csv_mapping_json = template;
+        showToast(`Saved CSV template for ${dist.name}`, "success");
+        renderDistributorsTable();
+      });
+
+      document.getElementById("btn-toggle-quarantine").addEventListener("click", () => document.getElementById("imp-quarantine-list").classList.toggle("hidden"));
+      document.getElementById("btn-ai-audit").addEventListener("click", runGeminiAudit);
+      document.getElementById("btn-confirm-import").addEventListener("click", confirmAtomicImport);
+
+      document.getElementById("btn-download-sample-csv").addEventListener("click", () => {
+        const csv = [
+          "BRAHMAPUTRA PHARMA AGENCIES - TAX INVOICE,,,,,,,",
+          "Product Name,B.No,Exp,Qty,Free Qty,MRP,PTR,Disc%,GST%",
+          "Dolo 650 Tab (15s),DL9912,05/2027,20,2,34.00,24.50,2,2.5+2.5",
+          "Pan 40 Tablet (15s),PN4410,Mar-27,10+1,0,155.00,112.00,3,6+6",
+          "Life-Saving Insulin Vial,INS991,09/2027,5,0,420.00,310.00,0,0%",
+          "Grand Total,,,,,,,,",
+        ].join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "sample_pharma_invoice_v2.csv";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast("Downloaded sample_pharma_invoice_v2.csv (tests 2.5+2.5, 6+6, and 0% GST!).", "info");
+      });
+
+      document.getElementById("btn-add-manual-row").addEventListener("click", addManualRow);
+      document.getElementById("btn-save-manual-invoice").addEventListener("click", saveManualInvoice);
+
+      ["ret-distributor", "ret-horizon"].forEach(id => document.getElementById(id).addEventListener("change", renderReturnBuilder));
+      document.getElementById("ret-select-all").addEventListener("change", (e) => {
+        const checked = e.target.checked;
+        document.querySelectorAll("[data-ret-chk]").forEach(chk => { chk.checked = checked; chk.dispatchEvent(new Event("change")); });
+      });
+      document.getElementById("btn-generate-challan").addEventListener("click", generateReturnChallan);
+
+      document.getElementById("btn-print-challan-now").addEventListener("click", () => window.print());
+      document.getElementById("btn-close-challan-modal").addEventListener("click", () => document.getElementById("challan-print-modal").classList.add("hidden"));
+      document.getElementById("close-settle-modal").addEventListener("click", () => document.getElementById("settle-modal").classList.add("hidden"));
+      document.getElementById("cancel-settle-btn").addEventListener("click", () => document.getElementById("settle-modal").classList.add("hidden"));
+
+      document.getElementById("settle-cn-amount").addEventListener("input", updateSettleDiffUI);
+
+      document.getElementById("settle-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (state.inFlightSettle) return;
+        state.inFlightSettle = true;
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+        const chId = document.getElementById("settle-challan-id").value;
+        const cnNo = document.getElementById("settle-cn-number").value.trim();
+        const cnDate = document.getElementById("settle-cn-date").value;
+        const cnAmt = parseFloat(document.getElementById("settle-cn-amount").value || "0");
+        const claim = parseFloat(document.getElementById("settle-claim-val").value || "0") || 0;
+        const shortReason = document.getElementById("settle-short-reason").value.trim();
+        const existingCh = state.challans.find(c => c.id === chId);
+        let updatedNotes = existingCh?.notes || "";
+        if (claim - cnAmt > 1) {
+          const shortTag = `Short credit: ${fmtINR(claim - cnAmt)}${shortReason ? " (" + shortReason + ")" : ""}`;
+          updatedNotes = updatedNotes ? `${updatedNotes} | ${shortTag}` : shortTag;
+        }
+
+        if (state.demoMode) {
+          if (existingCh) {
+            existingCh.status = "settled"; existingCh.credit_note_number = cnNo;
+            existingCh.credit_note_date = cnDate; existingCh.credit_note_amount = cnAmt;
+            existingCh.notes = updatedNotes || null;
+          }
+          document.getElementById("settle-modal").classList.add("hidden");
+          showToast(`Recorded Credit Note ${cnNo}`, "success"); renderActiveView(); return;
+        }
+        const { error } = await sb.from("return_challans").update({
+          status: "settled", credit_note_number: cnNo, credit_note_date: cnDate,
+          credit_note_amount: cnAmt, notes: updatedNotes || null,
+        }).eq("id", chId);
+        if (error) { showToast("Settlement failed: " + error.message, "error"); return; }
+        document.getElementById("settle-modal").classList.add("hidden");
+        showToast(`Recorded Credit Note ${cnNo}`, "success");
+        await reloadChallansOnly();
+        } catch (err) {
+          showToast("Settlement error: " + (err.message || err), "error");
+        } finally {
+          state.inFlightSettle = false;
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+
+      document.getElementById("btn-cancel-dist-edit").addEventListener("click", resetDistForm);
+
+      document.getElementById("dist-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (state.inFlightDist) return;
+        const editId = document.getElementById("dist-edit-id").value;
+        const payload = {
+          name: document.getElementById("dist-name").value.trim(),
+          phone: document.getElementById("dist-phone").value.trim(),
+          gstin: document.getElementById("dist-gstin").value.trim().toUpperCase(),
+          return_window_days: parseInt(document.getElementById("dist-window").value || "90", 10),
+          notes: document.getElementById("dist-notes").value.trim(),
+        };
+        if (!payload.name) return;
+        state.inFlightDist = true;
+        const submitBtn = document.getElementById("dist-submit-btn");
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+        if (state.demoMode) {
+          if (editId) {
+            const d = state.distributors.find(x => x.id === editId);
+            if (d) Object.assign(d, payload);
+            showToast(`Updated ${payload.name}`, "success");
+          } else {
+            state.distributors.push({ id: "d_" + Date.now(), ...payload, csv_mapping_json: null });
+            showToast(`Added ${payload.name}`, "success");
+          }
+          rebuildIndexes();
+          resetDistForm();
+          populateDistributorDropdowns();
+          renderDistributorsTable();
+          return;
+        }
+
+        const query = editId
+          ? sb.from("distributors").update(payload).eq("id", editId)
+          : sb.from("distributors").insert(payload);
+        const { error } = await query;
+        if (error) { showToast("Save failed: " + error.message, "error"); return; }
+        resetDistForm();
+        showToast(editId ? `Updated ${payload.name}` : `Added ${payload.name}`, "success");
+        await reloadDistributors();
+        } catch (err) {
+          showToast("Vendor save error: " + (err.message || err), "error");
+        } finally {
+          state.inFlightDist = false;
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    }
+
+    async function boot() {
+      document.getElementById("imp-purchase-date").value = todayISO();
+      document.getElementById("man-purchase-date").value = todayISO();
+      document.getElementById("ret-date").value = todayISO();
+      addManualRow();
+      wireEvents();
+
+      // Guard 1: If configured for production, NEVER silently degrade if CDNs fail
+      if (isSupabaseConfigured && (!window.supabase || !window.XLSX)) {
+        document.getElementById("fatal-reason").textContent =
+          "Required libraries (Supabase SDK or SheetJS 0.20.3) failed to load from the network. Check your internet connection or self-host the JS bundles. Startup is blocked so real entries cannot be lost.";
+        document.getElementById("fatal-screen").classList.remove("hidden");
+        if (window.lucide) window.lucide.createIcons();
+        return;
+      }
+
+      if (sb) {
+        sb.auth.onAuthStateChange((event, session) => {
+          if (event === "SIGNED_OUT" || (!session && state.user && !state.demoMode)) {
+            clearSensitiveState();
+            document.getElementById("app-shell").classList.add("hidden");
+            document.getElementById("auth-screen").classList.remove("hidden");
+            if (event === "TOKEN_REFRESHED") return;
+            showToast("Session ended. Please sign in again.", "info");
+          }
+        });
+        try {
+          const { data } = await sb.auth.getSession();
+          if (data?.session?.user) {
+            state.user = data.session.user;
+            document.getElementById("app-shell").classList.remove("hidden");
+            document.getElementById("mode-badge").textContent = "Online";
+            await loadAllData();
+            return;
+          }
+        } catch (err) {
+          showToast("Could not reach Supabase: " + (err.message || err), "error");
+        }
+        document.getElementById("auth-screen").classList.remove("hidden");
+      } else {
+        // Unconfigured keys: stay on Login Gate (never silently open demo mode!)
+        document.getElementById("config-warning-box").classList.remove("hidden");
+        document.getElementById("login-submit-btn").disabled = true;
+        document.getElementById("demo-launch-wrap").classList.remove("hidden");
+        document.getElementById("auth-screen").classList.remove("hidden");
+      }
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    window.addEventListener("DOMContentLoaded", boot);
+  })();
+  </script>
+</body>
+</html>
